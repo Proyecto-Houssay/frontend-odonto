@@ -314,8 +314,8 @@ export const TeletriajePage: React.FC = () => {
         }
 
         const hoy = new Date()
-        const desde = new Date(hoy.getTime() - 7 * 86400000)
-        const hasta = new Date(hoy.getTime() + 60 * 86400000)
+        const desde = new Date(hoy)
+        const hasta = new Date(hoy.getTime() + 30 * 86400000)
         const [resPac, resDocs, resAgenda] = await Promise.allSettled([
           fetch('/api/pacientes', { headers }),
           fetch('/api/odontologos', { headers }),

@@ -12,9 +12,11 @@ import {
   Eye,
   FileSignature,
   FileText,
+  Pill,
   Plus,
   ScanEye,
   Search,
+  Sparkles,
   Stethoscope,
   User,
   Users,
@@ -24,6 +26,8 @@ import { useAuth } from '../auth/useAuth'
 import { apiRequest } from '../lib/api'
 import { ConsentimientoModal } from '../components/clinical/ConsentimientoModal'
 import { RadiografiasModal } from '../components/clinical/RadiografiasModal'
+import { RecetaModal } from '../components/clinical/RecetaModal'
+import { BriefingModal } from '../components/clinical/BriefingModal'
 
 type Paciente = {
   id: number
@@ -227,6 +231,8 @@ export const HistoriasClinicasPage = () => {
   const [evolucionError, setEvolucionError] = useState('')
   const [consentimientoHistoria, setConsentimientoHistoria] = useState<HistoriaClinica | null>(null)
   const [radiografiaHistoria, setRadiografiaHistoria] = useState<HistoriaClinica | null>(null)
+  const [recetaHistoria, setRecetaHistoria] = useState<HistoriaClinica | null>(null)
+  const [briefingHistoria, setBriefingHistoria] = useState<HistoriaClinica | null>(null)
 
   const loadData = useCallback(async () => {
     setLoading(true)
@@ -667,19 +673,35 @@ export const HistoriasClinicasPage = () => {
                     </Link>
                   </div>
 
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setBriefingHistoria(historia)}
+                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                      Briefing 10s
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRecetaHistoria(historia)}
+                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                    >
+                      <Pill className="w-3.5 h-3.5" />
+                      Receta + QR
+                    </button>
                     <button
                       type="button"
                       onClick={() => setRadiografiaHistoria(historia)}
-                      className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100"
+                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100"
                     >
                       <ScanEye className="w-3.5 h-3.5" />
-                      Radiografías IA
+                      Rx IA / Comparar
                     </button>
                     <button
                       type="button"
                       onClick={() => setConsentimientoHistoria(historia)}
-                      className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-blue-200 bg-blue-50/70 px-2.5 py-1.5 text-[11px] font-semibold text-blue-800 hover:bg-blue-100"
+                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-blue-200 bg-blue-50/70 px-2.5 py-1.5 text-[11px] font-semibold text-blue-800 hover:bg-blue-100"
                     >
                       <FileSignature className="w-3.5 h-3.5" />
                       Consentimiento
@@ -1038,6 +1060,37 @@ export const HistoriasClinicasPage = () => {
               void openDetalleModal(selectedHistoria)
             }
           }}
+        />
+      )}
+
+      {recetaHistoria && (
+        <RecetaModal
+          historiaId={recetaHistoria.id}
+          pacienteId={recetaHistoria.pacienteId}
+          paciente={pacienteMap.get(recetaHistoria.pacienteId)}
+          observaciones={recetaHistoria.observaciones}
+          token={token}
+          onClose={() => setRecetaHistoria(null)}
+          onSavedToHistory={() => {
+            setNotice('Receta registrada en el historial clínico.')
+            if (selectedHistoria && selectedHistoria.id === recetaHistoria.id) {
+              void openDetalleModal(selectedHistoria)
+            }
+          }}
+        />
+      )}
+
+      {briefingHistoria && (
+        <BriefingModal
+          historiaId={briefingHistoria.id}
+          pacienteId={briefingHistoria.pacienteId}
+          paciente={pacienteMap.get(briefingHistoria.pacienteId)}
+          observaciones={briefingHistoria.observaciones}
+          alertas={extractMedicalAlerts(briefingHistoria.observaciones)}
+          token={token}
+          onClose={() => setBriefingHistoria(null)}
+          onOpenReceta={() => setRecetaHistoria(briefingHistoria)}
+          onOpenRadiografias={() => setRadiografiaHistoria(briefingHistoria)}
         />
       )}
     </div>

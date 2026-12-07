@@ -23,6 +23,7 @@ import { SeguimientoPage } from './pages/SeguimientoPage'
 import { ChatbotPage } from './pages/ChatbotPage'
 import { DraZieglerPage } from './pages/DraZieglerPage'
 import { FaceCheckin } from './components/FaceCheckin'
+import { TurneroPage } from './pages/TurneroPage'
 
 const Odontograma = lazy(() => import('./pages/Odontograma.jsx'))
 function OdontogramaRoute({ demoMode, backendMode = false }: { demoMode: boolean; backendMode?: boolean }) {
@@ -75,6 +76,7 @@ function AppRoutes() {
         <Route path="informes" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR']}><ReportsPage /></RoleRoute>} />
         <Route path="informes/demo" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR']}><InformesPage /></RoleRoute>} />
         <Route path="check-in" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR', 'ODONTOLOGO', 'RECEPCIONISTA']}><FaceCheckin /></RoleRoute>} />
+        <Route path="turnero" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR', 'ODONTOLOGO', 'RECEPCIONISTA']}><TurneroPage /></RoleRoute>} />
         <Route path="chatbot" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR', 'ODONTOLOGO', 'RECEPCIONISTA']}><ChatbotPage /></RoleRoute>} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

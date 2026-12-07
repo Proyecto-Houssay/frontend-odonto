@@ -1,6 +1,6 @@
 import type { ElementType } from 'react'
 import { NavLink } from 'react-router-dom'
-import { BarChart3, CalendarDays, Camera, ClipboardCheck, ClipboardList, Contact2, LayoutDashboard, MessageCircle, ScanLine, Sparkles, Stethoscope, UserCircle2, Users, UserRoundCog, Video, X } from 'lucide-react'
+import { BarChart3, CalendarDays, Camera, ClipboardCheck, ClipboardList, Contact2, LayoutDashboard, MessageCircle, MonitorPlay, ScanLine, Sparkles, Stethoscope, UserCircle2, Users, UserRoundCog, Video, X } from 'lucide-react'
 import { useAuth } from '../../auth/useAuth'
 import { roleFromToken, type UserRole } from '../../auth/role'
 import { NovadentBrand } from '../brand/NovadentBrand'
@@ -29,6 +29,7 @@ const navItems: NavItem[] = [
   { label: 'Gestión de Usuarios', to: '/usuarios', icon: UserRoundCog, roles: ['ADMINISTRADOR'] },
   { label: 'Informes', to: '/informes', icon: BarChart3, roles: ['ADMINISTRADOR'] },
   { label: 'Check-in facial', to: '/check-in', icon: Camera, roles: STAFF_ROLES },
+  { label: 'Turnero Sala de Espera', to: '/turnero', icon: MonitorPlay, roles: STAFF_ROLES },
   { label: 'Asistente IA', to: '/chatbot', icon: MessageCircle, roles: STAFF_ROLES },
   { label: 'Mi Cuenta y Mensajes', to: '/mi-cuenta', icon: UserCircle2, roles: STAFF_ROLES },
 ]
