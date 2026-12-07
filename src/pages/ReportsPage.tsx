@@ -81,11 +81,11 @@ export function ReportsPage() {
     }
     if (event) setReportLoading(true)
     setReportError('')
-    const periodQuery = from ? `?desde=${encodeURIComponent(from)}&hasta=${encodeURIComponent(to)}` : ''
     const yearFrom = `${year}-01-01`
     const yearTo = `${year}-12-31`
     const financeFrom = from || yearFrom
     const financeTo = to || yearTo
+    const periodQuery = `?desde=${encodeURIComponent(financeFrom)}&hasta=${encodeURIComponent(financeTo)}`
     try {
       const periodPromise = request<Report>(`/reports/atenciones${periodQuery}`)
       const annualPromise = canViewAnnual
@@ -125,11 +125,11 @@ export function ReportsPage() {
   useEffect(() => { void loadInventory(); void loadReports() }, [])
 
   return (
-    <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6">
-      <header>
-        <p className="text-sm font-semibold uppercase tracking-wide text-blue-700">Datos registrados</p>
-        <h1 className="mt-1 text-3xl font-bold text-slate-950">Informes e inventario</h1>
-        <p className="mt-2 text-sm text-slate-600">Los informes se calculan a partir de los datos persistidos. Los resultados vacíos se muestran como tales.</p>
+    <main className="mx-auto max-w-6xl space-y-6 px-4 py-4 sm:px-6">
+      <header className="rounded-2xl border border-white/70 bg-white/85 px-5 py-4 shadow-md shadow-blue-950/5 backdrop-blur-xl sm:px-6">
+        <p className="text-[0.7rem] font-bold uppercase tracking-[0.18em] text-blue-700">NovaDent · Datos registrados</p>
+        <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">Informes e inventario</h1>
+        <p className="mt-1.5 text-sm text-slate-600">Los informes se calculan a partir de los datos persistidos. Los resultados vacíos se muestran como tales.</p>
       </header>
 
       <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -143,7 +143,7 @@ export function ReportsPage() {
         {!inventoryLoading && !inventoryError && items.length === 0 && <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-600">No hay insumos registrados.</p>}
         {!!items.length && <div className="overflow-x-auto"><table className="w-full min-w-[600px] text-left text-sm">
           <thead className="border-b text-xs uppercase text-slate-500"><tr><th className="py-3">Insumo</th><th>Categoría</th><th>Existencia</th><th>Estado</th>{canManageInventory && <th>Acciones</th>}</tr></thead>
-          <tbody>{items.map((item) => <tr key={item.id} className="border-b last:border-0"><td className="py-3 font-medium">{item.nombre}</td><td>{item.categoria}</td><td>{item.cantidadDisponible} {item.unidadMedida}</td><td>{item.estado}</td>{canManageInventory && <td><button onClick={() => startEditing(item)} className="font-semibold text-blue-700 underline">Editar</button></td>}</tr>)}</tbody>
+          <tbody>{items.map((item) => <tr key={item.id} className="border-b last:border-0"><td className="py-3 font-medium">{item.nombre}</td><td>{item.categoria}</td><td>{item.cantidadDisponible} {item.unidadMedida}</td><td><span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${item.estado === 'CRITICO' ? 'bg-rose-100 text-rose-800' : item.estado === 'BAJO' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>{item.estado}</span></td>{canManageInventory && <td><button onClick={() => startEditing(item)} className="font-semibold text-blue-700 underline">Editar</button></td>}</tr>)}</tbody>
         </table></div>}
         {canManageInventory && <form onSubmit={saveInventory} className="grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-2 lg:grid-cols-3">
           <h3 className="font-semibold sm:col-span-2 lg:col-span-3">{editingId ? 'Editar insumo' : 'Registrar insumo'}</h3>

@@ -23,7 +23,7 @@ export const DashboardLayout: React.FC = () => {
         <Navbar onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)} />
 
         {/* Ventana dinámica donde se inyectan las vistas de cada módulo */}
-        <main className="flex-1 overflow-y-auto p-3 sm:p-5 lg:p-6">
+        <main className="flex-1 overflow-y-auto p-3 pb-24 sm:p-5 sm:pb-24 lg:p-6 lg:pb-24">
           <div className="mx-auto w-full max-w-[1800px]">
             <Outlet />
           </div>

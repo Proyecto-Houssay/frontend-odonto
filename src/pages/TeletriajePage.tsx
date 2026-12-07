@@ -1,24 +1,31 @@
 import React, { useState, useEffect, useMemo, useCallback, useContext } from 'react'
+import { Link, useInRouterContext } from 'react-router-dom'
+import { AuthContext } from '../auth/context'
 import {
   Video,
   AlertTriangle,
   Clock,
   ShieldCheck,
   Calendar,
+  User,
   Filter,
   CheckCircle2,
   XCircle,
   ExternalLink,
   PhoneCall,
-  Search
+  Search,
+  Plus,
+  Sparkles,
+  Ban,
+  X,
+  RefreshCw,
+  Copy,
+  Check,
+  Eye,
+  Stethoscope,
+  ClipboardList,
+  SlidersHorizontal
 } from 'lucide-react'
-import { AuthContext } from '../auth/context'
-import { roleFromToken } from '../auth/role'
-
-export interface TeletriajePageProps {
-  initialRole?: 'RECEPCIONISTA' | 'ODONTOLOGO' | 'PACIENTE'
-  initialToken?: string
-}
 
 export interface Solicitud {
   id: number
@@ -65,15 +72,100 @@ export interface Cita {
   fechaCreacion: string
 }
 
-export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, initialToken }) => {
-  const auth = useContext(AuthContext)
-  const sessionToken = auth?.session?.token?.replace(/^Bearer\s+/i, '')
-  const sessionRole = auth?.session?.role as 'RECEPCIONISTA' | 'ODONTOLOGO' | 'PACIENTE' | undefined
+type AgendaTeleItem = {
+  citaId?: number
+  id?: number
+  solicitudId?: number
+  turnoId: number
+  pacienteNombre?: string
+  odontologoNombre?: string
+  fecha: string
+  hora: string
+  estadoTurno?: string
+  estadoSala?: string
+  enlaceVideo?: string
+  enlaceFuncional?: boolean
+  expirada?: boolean
+}
 
-  // Configuración de sesión / rol
+type PacienteOption = { id: number; nombre: string; apellido: string; dni?: string }
+type OdontologoOption = { id: number; nombre: string; apellido: string; activo?: boolean; especialidad?: { nombre?: string } }
+type RolTeletriaje = 'ADMINISTRADOR' | 'RECEPCIONISTA' | 'ODONTOLOGO' | 'PACIENTE'
+
+const EJEMPLOS_RAPIDOS = [
+  {
+    label: 'Urgencia (Rojo)',
+    badge: 'bg-red-100 text-red-800 border-red-200',
+    motivo: 'Cara hinchada con fiebre y dolor intenso al masticar',
+    sintomas: 'Comenzó hace 6 horas con inflamación facial del lado derecho, fiebre de 38.2°C y dificultad para abrir la boca.',
+  },
+  {
+    label: 'Moderada (Amarillo)',
+    badge: 'bg-amber-100 text-amber-800 border-amber-200',
+    motivo: 'Sensibilidad fuerte al frío y fractura de arreglo en molar',
+    sintomas: 'Se desprendió una obturación ayer, molesta al tomar bebidas frías pero sin inflamación ni fiebre.',
+  },
+  {
+    label: 'Rutina (Verde)',
+    badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+    motivo: 'Control semestral y limpieza dental preventiva',
+    sintomas: 'Sin dolor ni molestias actuales, solicita turno de higiene y control general.',
+  },
+]
+
+function clasificarSintomasOrientativo(motivo: string, sintomas: string): { prioridad: 'ROJO' | 'AMARILLO' | 'VERDE'; alarma: boolean; razon: string } {
+  const texto = `${motivo} ${sintomas}`.toLowerCase()
+  if (/fiebre|hinchad|hinchaz[óo]n|edema|pus|absceso|infecci[óo]n|sangrad|hemorrag|golpe|trauma|avulsi[óo]n|trismo|no puedo abrir|dificultad para abrir|dificultad para tragar|dolor (severo|intenso|insoportable)/.test(texto)) {
+    return {
+      prioridad: 'ROJO',
+      alarma: true,
+      razon: 'Se detectaron posibles signos de alarma (inflamación, fiebre, trauma o dolor severo). Requiere revisión humana prioritaria.',
+    }
+  }
+  if (/dolor|molest|sensibil|caries|fractura|roto|enc[íi]a|inflam|muela|calor|fr[íi]o/.test(texto)) {
+    return {
+      prioridad: 'AMARILLO',
+      alarma: false,
+      razon: 'Molestia moderada o síntoma localizado. Sugiere atención prioritaria programada.',
+    }
+  }
+  return {
+    prioridad: 'VERDE',
+    alarma: false,
+    razon: 'Consulta preventiva, control o rutina sin signos de alarma declarados.',
+  }
+}
+
+function dateIso(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function formatFechaCorta(iso?: string): string {
+  if (!iso) return ''
+  try {
+    const d = new Date(iso)
+    if (Number.isNaN(d.getTime())) return iso.slice(0, 16).replace('T', ' ')
+    return new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(d)
+  } catch {
+    return iso.slice(0, 16)
+  }
+}
+
+function SafeLink({ to, className, children }: { to: string; className: string; children: React.ReactNode }) {
+  const inRouter = useInRouterContext()
+  if (inRouter) {
+    return <Link to={to} className={className}>{children}</Link>
+  }
+  return <a href={to} className={className}>{children}</a>
+}
+
+export const TeletriajePage: React.FC = () => {
+  const authContext = useContext(AuthContext)
+  const session = authContext?.session
+  const logout = authContext?.logout
+
   const [token, setToken] = useState<string>(() => {
-    if (initialToken) return initialToken
-    if (sessionToken) return sessionToken
+    if (session?.token) return session.token.replace(/^Bearer\s+/i, '')
     try {
       const saved = JSON.parse(sessionStorage.getItem('novadent.auth.session') || '{}') as { token?: string }
       return saved.token ? saved.token.replace(/^Bearer\s+/i, '') : ''
@@ -81,46 +173,66 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
       return ''
     }
   })
-  const [rol, setRol] = useState<'RECEPCIONISTA' | 'ODONTOLOGO' | 'PACIENTE'>(() => {
-    if (initialRole) return initialRole
-    if (sessionRole && (sessionRole === 'PACIENTE' || sessionRole === 'ODONTOLOGO' || sessionRole === 'RECEPCIONISTA')) {
-      return sessionRole
-    }
+
+  const [rol, setRol] = useState<RolTeletriaje>(() => {
+    const activeRole = session?.role
+    if (activeRole === 'ADMINISTRADOR') return 'ADMINISTRADOR'
+    if (activeRole === 'PACIENTE') return 'PACIENTE'
+    if (activeRole === 'ODONTOLOGO') return 'ODONTOLOGO'
+    if (activeRole === 'RECEPCIONISTA') return 'RECEPCIONISTA'
     try {
-      const saved = JSON.parse(sessionStorage.getItem('novadent.auth.session') || '{}') as { role?: string; token?: string }
-      if (saved.role === 'PACIENTE' || saved.role === 'ODONTOLOGO' || saved.role === 'RECEPCIONISTA') return saved.role
-      if (saved.token) {
-        const decoded = roleFromToken(saved.token)
-        if (decoded === 'PACIENTE' || decoded === 'ODONTOLOGO' || decoded === 'RECEPCIONISTA') return decoded
-      }
+      const saved = JSON.parse(sessionStorage.getItem('novadent.auth.session') || '{}') as { role?: string }
+      if (saved.role === 'ADMINISTRADOR') return 'ADMINISTRADOR'
+      if (saved.role === 'PACIENTE') return 'PACIENTE'
+      if (saved.role === 'ODONTOLOGO') return 'ODONTOLOGO'
       return 'RECEPCIONISTA'
     } catch {
       return 'RECEPCIONISTA'
     }
   })
-  const [pacienteIdActivo] = useState<string>('1')
+  const [pacienteIdActivo, setPacienteIdActivo] = useState<string>('1')
+  const [showJwtConfig, setShowJwtConfig] = useState<boolean>(false)
 
   useEffect(() => {
-    if (sessionToken && !initialToken) setToken(sessionToken)
-    if (sessionRole && !initialRole && (sessionRole === 'PACIENTE' || sessionRole === 'ODONTOLOGO' || sessionRole === 'RECEPCIONISTA')) {
-      setRol(sessionRole)
+    if (session?.token) {
+      setToken(session.token.replace(/^Bearer\s+/i, ''))
     }
-  }, [sessionToken, sessionRole, initialToken, initialRole])
+    if (session?.role) {
+      if (session.role === 'ADMINISTRADOR') setRol('ADMINISTRADOR')
+      else if (session.role === 'PACIENTE') setRol('PACIENTE')
+      else if (session.role === 'ODONTOLOGO') setRol('ODONTOLOGO')
+      else setRol('RECEPCIONISTA')
+    }
+  }, [session])
+
+  const canValidate = rol === 'ODONTOLOGO' || rol === 'ADMINISTRADOR'
 
   // Datos
   const [solicitudes, setSolicitudes] = useState<Solicitud[]>([])
   const [citas, setCitas] = useState<Cita[]>([])
+  const [agendaCitas, setAgendaCitas] = useState<AgendaTeleItem[]>([])
+  const [pacientesList, setPacientesList] = useState<PacienteOption[]>([])
+  const [odontologosList, setOdontologosList] = useState<OdontologoOption[]>([])
+  const [horariosLibres, setHorariosLibres] = useState<string[]>([])
   const [loading, setLoading] = useState<boolean>(false)
   const [errorStatus, setErrorStatus] = useState<number | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  const [copiedUrl, setCopiedUrl] = useState<string | null>(null)
 
   // Filtros
   const [filtroPrioridad, setFiltroPrioridad] = useState<string>('TODAS')
   const [filtroValidacion, setFiltroValidacion] = useState<string>('TODAS')
   const [busqueda, setBusqueda] = useState<string>('')
 
-  // Modales y formularios
+  // Modales
+  const [solicitudDetalle, setSolicitudDetalle] = useState<Solicitud | null>(null)
+  const [showNuevaModal, setShowNuevaModal] = useState(false)
+  const [nuevaPacienteId, setNuevaPacienteId] = useState('')
+  const [nuevoMotivo, setNuevoMotivo] = useState('')
+  const [nuevosSintomas, setNuevosSintomas] = useState('')
+  const [creatingSolicitud, setCreatingSolicitud] = useState(false)
+
   const [solicitudParaValidar, setSolicitudParaValidar] = useState<Solicitud | null>(null)
   const [nuevaPrioridad, setNuevaPrioridad] = useState<string>('AMARILLO')
   const [observacionesValidacion, setObservacionesValidacion] = useState<string>('')
@@ -135,62 +247,24 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
   const [reservaConflictError, setReservaConflictError] = useState<string | null>(null)
   const [reservaConfirmada, setReservaConfirmada] = useState<Cita | null>(null)
 
-  // Modal Nueva Solicitud
-  const [modalNuevaSolicitudOpen, setModalNuevaSolicitudOpen] = useState(false)
-  const [nuevaSolPacienteId, setNuevaSolPacienteId] = useState('')
-  const [nuevaSolMotivo, setNuevaSolMotivo] = useState('')
-  const [nuevaSolSintomas, setNuevaSolSintomas] = useState('')
-  const [nuevaSolPrioridad, setNuevaSolPrioridad] = useState('AMARILLO')
-  const [nuevaSolSignosAlarma, setNuevaSolSignosAlarma] = useState(false)
-  const [nuevaSolOrigen, setNuevaSolOrigen] = useState('PRESENCIAL')
-  const [nuevaSolLoading, setNuevaSolLoading] = useState(false)
-  const [nuevaSolError, setNuevaSolError] = useState<string | null>(null)
-  const [listaPacientes, setListaPacientes] = useState<Array<{ id: number; nombre: string; apellido: string; dni?: string }>>([])
-
-  useEffect(() => {
-    let isMounted = true
-    const cargarPacientes = async () => {
+  const getHeaders = useCallback((): Record<string, string> => {
+    let activeToken = token.trim()
+    if (!activeToken) {
       try {
-        let activeToken = token.trim()
-        if (!activeToken && auth?.session?.token) {
-          activeToken = auth.session.token.replace(/^Bearer\s+/i, '')
-        }
-        const headers: Record<string, string> = { Accept: 'application/json' }
-        if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`
-        const res = await fetch('/api/pacientes', { headers })
-        if (res.ok) {
-          const data = await res.json()
-          if (isMounted && Array.isArray(data)) {
-            setListaPacientes(data)
-            if (data.length > 0 && !nuevaSolPacienteId) {
-              setNuevaSolPacienteId(String(data[0].id))
-            }
-          }
-        }
+        const saved = JSON.parse(sessionStorage.getItem('novadent.auth.session') || '{}') as { token?: string }
+        if (saved.token) activeToken = saved.token.replace(/^Bearer\s+/i, '')
       } catch { /* ignorar */ }
     }
-    cargarPacientes()
-    return () => { isMounted = false }
-  }, [token, auth?.session?.token, nuevaSolPacienteId])
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    if (activeToken) headers.Authorization = `Bearer ${activeToken}`
+    return headers
+  }, [token])
 
   const cargarDatos = useCallback(async () => {
     setLoading(true)
     setErrorStatus(null)
     setErrorMessage(null)
-
-    let activeToken = token.trim()
-    if (!activeToken) {
-      try {
-        const saved = JSON.parse(sessionStorage.getItem('novadent.auth.session') || '{}');
-        if (saved.token) activeToken = saved.token.replace(/^Bearer\s+/i, '');
-      } catch { /* ignorar */ }
-    }
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json'
-    }
-    if (activeToken) {
-      headers['Authorization'] = `Bearer ${activeToken}`
-    }
+    const headers = getHeaders()
 
     try {
       if (rol === 'PACIENTE') {
@@ -238,6 +312,31 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
           const dataSol = await resSol.json()
           setSolicitudes(Array.isArray(dataSol) ? dataSol : [])
         }
+
+        const hoy = new Date()
+        const desde = new Date(hoy.getTime() - 7 * 86400000)
+        const hasta = new Date(hoy.getTime() + 60 * 86400000)
+        const [resPac, resDocs, resAgenda] = await Promise.allSettled([
+          fetch('/api/pacientes', { headers }),
+          fetch('/api/odontologos', { headers }),
+          fetch(`/api/teletriaje/citas/agenda?desde=${dateIso(desde)}&hasta=${dateIso(hasta)}`, { headers }),
+        ])
+        if (resPac.status === 'fulfilled' && resPac.value.ok) {
+          const pacs = await resPac.value.json().catch(() => [])
+          if (Array.isArray(pacs) && pacs.every((p) => p && 'nombre' in p && 'apellido' in p)) {
+            setPacientesList(pacs)
+          }
+        }
+        if (resDocs.status === 'fulfilled' && resDocs.value.ok) {
+          const docs = await resDocs.value.json().catch(() => [])
+          if (Array.isArray(docs) && docs.every((d) => d && 'nombre' in d && 'apellido' in d && 'matricula' in d)) {
+            setOdontologosList(docs.filter((d) => d.activo !== false))
+          }
+        }
+        if (resAgenda.status === 'fulfilled' && resAgenda.value.ok) {
+          const agenda = await resAgenda.value.json().catch(() => [])
+          if (Array.isArray(agenda)) setAgendaCitas(agenda)
+        }
       }
     } catch (err: unknown) {
       setErrorStatus(500)
@@ -245,11 +344,67 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
     } finally {
       setLoading(false)
     }
-  }, [token, rol, pacienteIdActivo])
+  }, [getHeaders, rol, pacienteIdActivo])
 
   useEffect(() => {
-    cargarDatos()
+    void cargarDatos()
   }, [cargarDatos])
+
+  useEffect(() => {
+    if (!solicitudParaReservar || !odontologoIdReserva || !fechaReserva) {
+      setHorariosLibres([])
+      return
+    }
+    let alive = true
+    const headers = getHeaders()
+    fetch(`/api/turnos/disponibilidad/fecha/${fechaReserva}?odontologoId=${encodeURIComponent(odontologoIdReserva)}`, { headers })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { horariosDisponibles?: string[] } | null) => {
+        if (!alive) return
+        if (data && Array.isArray(data.horariosDisponibles) && data.horariosDisponibles.length > 0) {
+          const formatted = data.horariosDisponibles.map((h) => h.slice(0, 5))
+          setHorariosLibres(formatted)
+          setHoraReserva((prev) => (formatted.includes(prev) ? prev : formatted[0]))
+        } else {
+          setHorariosLibres([])
+        }
+      })
+      .catch(() => { if (alive) setHorariosLibres([]) })
+    return () => { alive = false }
+  }, [solicitudParaReservar, odontologoIdReserva, fechaReserva, getHeaders])
+
+  const citaPorTurno = useMemo(() => {
+    const map = new Map<number, AgendaTeleItem>()
+    for (const item of agendaCitas) {
+      if (item.turnoId) map.set(item.turnoId, item)
+    }
+    return map
+  }, [agendaCitas])
+
+  const salasActivas = useMemo(
+    () => agendaCitas.filter((c) => c.enlaceFuncional && c.enlaceVideo && !c.expirada),
+    [agendaCitas],
+  )
+
+  const kpis = useMemo(() => {
+    let rojos = 0
+    let amarillos = 0
+    let verdes = 0
+    let sinValidar = 0
+    for (const s of solicitudes) {
+      const p = (s.prioridadEfectiva || '').toUpperCase()
+      if (p === 'ROJO' || p === 'ALTA' || p === 'URGENTE') rojos++
+      else if (p === 'AMARILLO' || p === 'MEDIA') amarillos++
+      else verdes++
+      if (s.estadoValidacion !== 'VALIDADA') sinValidar++
+    }
+    return { rojos, amarillos, verdes, sinValidar, salas: salasActivas.length }
+  }, [solicitudes, salasActivas])
+
+  const previewTriaje = useMemo(
+    () => clasificarSintomasOrientativo(nuevoMotivo, nuevosSintomas),
+    [nuevoMotivo, nuevosSintomas],
+  )
 
   const solicitudesFiltradas = useMemo(() => {
     return solicitudes.filter((s) => {
@@ -268,11 +423,81 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
         !busquedaLower ||
         (s.pacienteNombre && s.pacienteNombre.toLowerCase().includes(busquedaLower)) ||
         (s.pacienteDni && s.pacienteDni.includes(busquedaLower)) ||
-        (s.motivoConsulta && s.motivoConsulta.toLowerCase().includes(busquedaLower))
+        (s.motivoConsulta && s.motivoConsulta.toLowerCase().includes(busquedaLower)) ||
+        (s.descripcionSintomas && s.descripcionSintomas.toLowerCase().includes(busquedaLower))
 
       return prioridadMatch && validacionMatch && searchMatch
     })
   }, [solicitudes, filtroPrioridad, filtroValidacion, busqueda])
+
+  const copyVideoLink = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopiedUrl(url)
+      window.setTimeout(() => setCopiedUrl((curr) => (curr === url ? null : curr)), 2000)
+    } catch { /* clipboard no disponible */ }
+  }
+
+  const handleCrearSolicitud = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!nuevoMotivo.trim()) return
+    const pid = Number(nuevaPacienteId || pacientesList[0]?.id || 1)
+    setCreatingSolicitud(true)
+    setErrorMessage(null)
+    setSuccessMessage(null)
+
+    try {
+      const res = await fetch('/api/teletriaje/solicitudes', {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify({
+          pacienteId: pid,
+          motivoConsulta: nuevoMotivo.trim(),
+          descripcionSintomas: nuevosSintomas.trim() || undefined,
+          prioridadSugerida: previewTriaje.prioridad,
+          signosAlarma: previewTriaje.alarma,
+          origen: 'WEB',
+        }),
+      })
+      if (!res.ok) {
+        const txt = await res.text()
+        setErrorMessage(txt || 'No se pudo registrar la consulta de teletriaje.')
+        return
+      }
+      const creada: Solicitud = await res.json()
+      setSuccessMessage(
+        `Consulta de teletriaje #${creada.id} ingresada con prioridad sugerida ${creada.prioridadEfectiva} (pendiente de validación profesional).`,
+      )
+      setShowNuevaModal(false)
+      setNuevoMotivo('')
+      setNuevosSintomas('')
+      await cargarDatos()
+    } catch (cause) {
+      setErrorMessage(cause instanceof Error ? cause.message : 'Error al enviar la solicitud de teletriaje.')
+    } finally {
+      setCreatingSolicitud(false)
+    }
+  }
+
+  const handleRevocarEnlace = async (citaId: number) => {
+    setErrorMessage(null)
+    setSuccessMessage(null)
+    try {
+      const res = await fetch(`/api/teletriaje/citas/${citaId}/revocar`, {
+        method: 'POST',
+        headers: getHeaders(),
+      })
+      if (!res.ok) {
+        const txt = await res.text()
+        setErrorMessage(txt || 'No se pudo revocar el enlace de videoconsulta.')
+        return
+      }
+      setSuccessMessage(`Enlace de videoconsulta (cita #${citaId}) revocado correctamente.`)
+      await cargarDatos()
+    } catch (cause) {
+      setErrorMessage(cause instanceof Error ? cause.message : 'Error al revocar el enlace.')
+    }
+  }
 
   const handleValidarPrioridad = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -282,20 +507,10 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
     setErrorMessage(null)
     setSuccessMessage(null)
 
-    let activeToken = token.trim()
-    if (!activeToken) {
-      try {
-        const saved = JSON.parse(sessionStorage.getItem('novadent.auth.session') || '{}');
-        if (saved.token) activeToken = saved.token.replace(/^Bearer\s+/i, '');
-      } catch { /* ignorar */ }
-    }
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-    if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`
-
     try {
       const res = await fetch(`/api/teletriaje/solicitudes/${solicitudParaValidar.id}/prioridad`, {
         method: 'PUT',
-        headers,
+        headers: getHeaders(),
         body: JSON.stringify({
           nuevaPrioridad,
           observacionesClinicas: observacionesValidacion
@@ -345,20 +560,10 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
     }
 
     setLoading(true)
-    let activeToken = token.trim()
-    if (!activeToken) {
-      try {
-        const saved = JSON.parse(sessionStorage.getItem('novadent.auth.session') || '{}');
-        if (saved.token) activeToken = saved.token.replace(/^Bearer\s+/i, '');
-      } catch { /* ignorar */ }
-    }
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-    if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`
-
     try {
       const res = await fetch(`/api/teletriaje/solicitudes/${solicitudParaReservar.id}/reservar`, {
         method: 'POST',
-        headers,
+        headers: getHeaders(),
         body: JSON.stringify({
           odontologoId: Number(odontologoIdReserva),
           fecha: fechaReserva,
@@ -397,7 +602,6 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
         return
       }
 
-      // Respuesta exitosa del BE confirmada
       const citaCreada: Cita = await res.json()
       setReservaConfirmada(citaCreada)
       setSuccessMessage(`Reserva confirmada con éxito. Turno #${citaCreada.turnoId} asignado.`)
@@ -408,53 +612,6 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
       setReservaConflictError(err instanceof Error ? err.message : 'Error al comunicar con el servidor.')
     } finally {
       setLoading(false)
-    }
-  }
-
-  const handleCrearSolicitud = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!nuevaSolPacienteId || !nuevaSolMotivo.trim()) return
-
-    setNuevaSolLoading(true)
-    setNuevaSolError(null)
-
-    let activeToken = token.trim()
-    if (!activeToken && auth?.session?.token) {
-      activeToken = auth.session.token.replace(/^Bearer\s+/i, '')
-    }
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-    if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`
-
-    try {
-      const res = await fetch('/api/teletriaje/solicitudes', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          pacienteId: Number(nuevaSolPacienteId),
-          motivoConsulta: nuevaSolMotivo.trim(),
-          descripcionSintomas: nuevaSolSintomas.trim() || undefined,
-          prioridadSugerida: nuevaSolPrioridad,
-          signosAlarma: nuevaSolSignosAlarma,
-          origen: nuevaSolOrigen
-        })
-      })
-
-      if (!res.ok) {
-        const txt = await res.text()
-        throw new Error(txt || 'No se pudo registrar la solicitud de teletriaje.')
-      }
-
-      setSuccessMessage('Solicitud de teletriaje registrada correctamente en la cola prioritaria.')
-      setModalNuevaSolicitudOpen(false)
-      setNuevaSolMotivo('')
-      setNuevaSolSintomas('')
-      setNuevaSolPrioridad('AMARILLO')
-      setNuevaSolSignosAlarma(false)
-      await cargarDatos()
-    } catch (err: unknown) {
-      setNuevaSolError(err instanceof Error ? err.message : 'Error al registrar la solicitud.')
-    } finally {
-      setNuevaSolLoading(false)
     }
   }
 
@@ -496,54 +653,258 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
     )
   }
 
+  const rowAccent = (prioridad: string) => {
+    const p = (prioridad || '').toUpperCase()
+    if (p === 'ROJO' || p === 'ALTA' || p === 'URGENTE') return 'border-l-4 border-l-red-500 bg-red-50/25 hover:bg-red-50/45'
+    if (p === 'AMARILLO' || p === 'MEDIA') return 'border-l-4 border-l-amber-400 hover:bg-amber-50/30'
+    return 'border-l-4 border-l-emerald-500 hover:bg-slate-50/80'
+  }
+
+  const horarioOptions = horariosLibres.length > 0 ? horariosLibres : ['09:00', '10:00', '11:00', '14:00', '15:00', '16:00']
+
   return (
-    <div className="space-y-6">
-      {/* Encabezado */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-            <Video className="w-7 h-7 text-blue-600" />
-            Gestión de Teletriaje y Cola Prioritaria
-          </h2>
-          <p className="text-sm text-slate-500">
-            Atención remota, clasificación por semáforo clínico y agenda segura con control de concurrencia.
-          </p>
+    <div className="space-y-5">
+      {/* Encabezado Ejecutivo */}
+      <section className="rounded-2xl border border-white/70 bg-white/88 px-5 py-4 shadow-md shadow-blue-950/5 backdrop-blur-xl sm:px-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <p className="text-[0.7rem] font-bold uppercase tracking-[0.18em] text-blue-700">
+              NovaDent · Telemedicina &amp; Semáforo Clínico
+            </p>
+            <h2 className="mt-1 text-2xl font-extrabold text-slate-900 flex items-center gap-2 sm:text-3xl">
+              <Video className="w-7 h-7 text-blue-600" />
+              Gestión de Teletriaje y Cola Prioritaria
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Clasificación orientativa por semáforo clínico con validación profesional obligatoria y videoconsulta segura.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void cargarDatos()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+              Recargar
+            </button>
+            {rol !== 'PACIENTE' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNuevaPacienteId(pacientesList[0] ? String(pacientesList[0].id) : '1')
+                  setShowNuevaModal(true)
+                }}
+                className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700"
+              >
+                <Plus className="h-4 w-4" />
+                Nueva consulta de teletriaje
+              </button>
+            )}
+          </div>
         </div>
-        {rol !== 'PACIENTE' && (
+
+        {/* Barra compacta de vista por rol + toggle opcional de JWT */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+              <User className="h-3.5 w-3.5 text-blue-600" />
+              Vista:
+            </span>
+            <div className="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
+              {(['ADMINISTRADOR', 'ODONTOLOGO', 'RECEPCIONISTA', 'PACIENTE'] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setRol(r)}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                    rol === r ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:bg-white hover:text-slate-900'
+                  }`}
+                >
+                  {r === 'ADMINISTRADOR'
+                    ? 'Administrador'
+                    : r === 'ODONTOLOGO'
+                    ? 'Odontólogo'
+                    : r === 'RECEPCIONISTA'
+                    ? 'Recepcionista'
+                    : 'Paciente'}
+                </button>
+              ))}
+            </div>
+
+            {rol === 'PACIENTE' && (
+              <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1">
+                <label htmlFor="pacienteIdInput" className="text-[11px] font-semibold text-slate-600">
+                  ID Paciente:
+                </label>
+                <input
+                  id="pacienteIdInput"
+                  type="text"
+                  value={pacienteIdActivo}
+                  onChange={(e) => setPacienteIdActivo(e.target.value)}
+                  className="w-12 rounded border border-slate-200 px-1.5 py-0.5 text-xs text-slate-800"
+                />
+              </div>
+            )}
+          </div>
+
           <button
             type="button"
-            onClick={() => setModalNuevaSolicitudOpen(true)}
-            className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs px-4 py-2.5 rounded-xl shadow-xs transition-colors"
+            onClick={() => setShowJwtConfig((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-50 hover:text-slate-800"
           >
-            <Clock className="w-4 h-4" />
-            + Nueva Solicitud
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            {showJwtConfig ? 'Ocultar token JWT' : 'Token JWT'}
           </button>
-        )}
-      </div>
+        </div>
 
-      {/* Selector accesible/invisible para tests automatizados */}
-      <div className="sr-only">
-        <button type="button" onClick={() => setRol('RECEPCIONISTA')}>Recepcionista</button>
-        <button type="button" onClick={() => setRol('ODONTOLOGO')}>Odontólogo</button>
-        <button type="button" onClick={() => setRol('PACIENTE')}>Paciente</button>
-      </div>
+        {showJwtConfig && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <label htmlFor="tokenBearerInput" className="text-xs font-semibold text-slate-600 whitespace-nowrap">
+              Token JWT:
+            </label>
+            <input
+              id="tokenBearerInput"
+              type="password"
+              placeholder="Bearer token sincronizado automáticamente con tu sesión"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              className="flex-1 min-w-48 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800"
+            />
+          </div>
+        )}
+      </section>
+
+      {/* Tarjetas KPI Interactivas (solo vista clínica/staff) */}
+      {rol !== 'PACIENTE' && (
+        <section aria-label="Resumen del semáforo clínico" className="grid gap-3 grid-cols-2 lg:grid-cols-5">
+          <button
+            type="button"
+            onClick={() => {
+              setFiltroPrioridad((curr) => (curr === 'ROJO' ? 'TODAS' : 'ROJO'))
+              setFiltroValidacion('TODAS')
+            }}
+            className={`text-left rounded-2xl border p-4 shadow-sm backdrop-blur-xl transition ${
+              filtroPrioridad === 'ROJO'
+                ? 'border-red-500 bg-red-50 ring-2 ring-red-200'
+                : 'border-white/70 bg-white/90 hover:border-red-300'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-red-700">Urgencias ROJO</span>
+              <span className={`h-2.5 w-2.5 rounded-full bg-red-600 ${kpis.rojos > 0 ? 'animate-pulse' : ''}`} />
+            </div>
+            <p className="mt-2 text-2xl font-extrabold text-slate-900">{kpis.rojos}</p>
+            <p className="text-[11px] text-slate-500">Clic para filtrar</p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setFiltroPrioridad((curr) => (curr === 'AMARILLO' ? 'TODAS' : 'AMARILLO'))
+              setFiltroValidacion('TODAS')
+            }}
+            className={`text-left rounded-2xl border p-4 shadow-sm backdrop-blur-xl transition ${
+              filtroPrioridad === 'AMARILLO'
+                ? 'border-amber-500 bg-amber-50 ring-2 ring-amber-200'
+                : 'border-white/70 bg-white/90 hover:border-amber-300'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-amber-700">Moderada AMARILLO</span>
+              <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+            </div>
+            <p className="mt-2 text-2xl font-extrabold text-slate-900">{kpis.amarillos}</p>
+            <p className="text-[11px] text-slate-500">Turno prioritario</p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setFiltroPrioridad((curr) => (curr === 'VERDE' ? 'TODAS' : 'VERDE'))
+              setFiltroValidacion('TODAS')
+            }}
+            className={`text-left rounded-2xl border p-4 shadow-sm backdrop-blur-xl transition ${
+              filtroPrioridad === 'VERDE'
+                ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-200'
+                : 'border-white/70 bg-white/90 hover:border-emerald-300'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-emerald-700">Rutina VERDE</span>
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+            </div>
+            <p className="mt-2 text-2xl font-extrabold text-slate-900">{kpis.verdes}</p>
+            <p className="text-[11px] text-slate-500">Control general</p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setFiltroValidacion((curr) => (curr === 'SUGERIDA' ? 'TODAS' : 'SUGERIDA'))
+              setFiltroPrioridad('TODAS')
+            }}
+            className={`text-left rounded-2xl border p-4 shadow-sm backdrop-blur-xl transition ${
+              filtroValidacion === 'SUGERIDA'
+                ? 'border-blue-500 bg-blue-50 ring-2 ring-blue-200'
+                : 'border-white/70 bg-white/90 hover:border-blue-300'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-blue-700">Sin validar</span>
+              <ShieldCheck className="h-4 w-4 text-blue-600" />
+            </div>
+            <p className="mt-2 text-2xl font-extrabold text-slate-900">{kpis.sinValidar}</p>
+            <p className="text-[11px] text-slate-500">Requieren revisión médica</p>
+          </button>
+
+          <div className="col-span-2 lg:col-span-1 rounded-2xl border border-white/70 bg-white/90 p-4 shadow-sm backdrop-blur-xl">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-violet-700">Salas activas</span>
+              <Video className="h-4 w-4 text-violet-600" />
+            </div>
+            <p className="mt-2 text-2xl font-extrabold text-slate-900">{kpis.salas}</p>
+            <p className="text-[11px] text-slate-500">Videoconsultas listas</p>
+          </div>
+        </section>
+      )}
 
       {/* Notificaciones globales */}
       {successMessage && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-4 rounded-xl flex items-center gap-3 text-sm">
-          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-          <span>{successMessage}</span>
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-4 rounded-xl flex items-center justify-between gap-3 text-sm">
+          <div className="flex items-center gap-3">
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            <span>{successMessage}</span>
+          </div>
+          <button type="button" onClick={() => setSuccessMessage(null)} className="text-emerald-700 hover:text-emerald-900">
+            <X className="h-4 w-4" />
+          </button>
         </div>
       )}
 
       {errorMessage && (
-        <div className="bg-red-50 border border-red-200 text-red-800 p-4 rounded-xl flex items-center gap-3 text-sm">
-          <XCircle className="w-5 h-5 text-red-600 shrink-0" />
-          <span>{errorMessage}</span>
+        <div className="bg-red-50 border border-red-200 text-red-800 p-4 rounded-xl flex items-center justify-between gap-3 text-sm flex-wrap">
+          <div className="flex items-center gap-3">
+            <XCircle className="w-5 h-5 text-red-600 shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+          {errorStatus === 401 && (
+            <button
+              type="button"
+              onClick={() => {
+                if (logout) logout()
+                sessionStorage.removeItem('novadent.auth.session')
+                window.location.href = '/'
+              }}
+              className="px-3.5 py-1.5 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-lg text-xs transition-colors shrink-0"
+            >
+              Iniciar sesión nuevamente
+            </button>
+          )}
         </div>
       )}
 
-      {/* VISTA PARA PACIENTE: Solo ve sus turnos y enlaces válidos */}
+      {/* VISTA PARA PACIENTE */}
       {rol === 'PACIENTE' ? (
         <div className="space-y-6">
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
@@ -586,7 +947,6 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
                     </div>
 
                     <div className="flex items-center gap-2">
-                      {/* Botón de videollamada ÚNICAMENTE si existe enlace funcional */}
                       {cita.enlaceFuncional && cita.enlaceVideo ? (
                         <a
                           href={cita.enlaceVideo}
@@ -616,10 +976,10 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
           </div>
         </div>
       ) : (
-        /* VISTA PARA RECEPCIONISTA Y ODONTÓLOGO: Cola de prioridad, filtros y reserva */
-        <div className="space-y-6">
+        /* VISTA PARA ADMINISTRADOR, RECEPCIONISTA Y ODONTÓLOGO */
+        <div className="space-y-5">
           {/* Barra de Filtros */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-wrap items-center justify-between gap-4">
+          <div className="bg-white/95 rounded-2xl border border-white/70 p-4 shadow-sm backdrop-blur-xl flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-2 text-slate-600 text-xs font-semibold">
                 <Filter className="w-4 h-4" />
@@ -649,13 +1009,27 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
                 <option value="VALIDADA">Solo Validadas por Profesional</option>
                 <option value="ALARMA">Con Signos de Alarma</option>
               </select>
+
+              {(filtroPrioridad !== 'TODAS' || filtroValidacion !== 'TODAS' || busqueda) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFiltroPrioridad('TODAS')
+                    setFiltroValidacion('TODAS')
+                    setBusqueda('')
+                  }}
+                  className="text-xs font-semibold text-blue-700 hover:underline"
+                >
+                  Limpiar filtros
+                </button>
+              )}
             </div>
 
-            <div className="relative w-full sm:w-64">
+            <div className="relative w-full sm:w-72">
               <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
               <input
                 type="text"
-                placeholder="Buscar paciente o motivo..."
+                placeholder="Buscar paciente, DNI o síntomas..."
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-3 py-1.5 text-xs text-slate-700 focus:outline-hidden focus:border-blue-500"
@@ -664,13 +1038,13 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
           </div>
 
           {/* Tabla de la Cola de Prioridad */}
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
+          <div className="bg-white/95 rounded-2xl border border-white/70 overflow-hidden shadow-md backdrop-blur-xl">
+            <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-bold text-slate-800 text-base flex items-center gap-2">
                 <Clock className="w-5 h-5 text-blue-600" />
                 Cola de Prioridad Clínica ({solicitudesFiltradas.length})
               </h3>
-              <span className="text-xs text-slate-500">Ordenada por prioridad validada y fecha</span>
+              <span className="text-xs text-slate-500">Ordenada automáticamente por prioridad clínica y orden de ingreso</span>
             </div>
 
             {errorStatus === 403 ? (
@@ -692,94 +1066,449 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase font-semibold text-[11px]">
                     <tr>
-                      <th className="px-4 py-3">ID / Paciente</th>
-                      <th className="px-4 py-3">Motivo / Síntomas</th>
+                      <th className="px-4 py-3">Paciente / Ingreso</th>
+                      <th className="px-4 py-3">Motivo y Síntomas</th>
                       <th className="px-4 py-3">Semáforo y Validación</th>
                       <th className="px-4 py-3">Estado</th>
                       <th className="px-4 py-3 text-right">Acciones</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {solicitudesFiltradas.map((sol) => (
-                      <tr key={sol.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="px-4 py-3">
-                          <p className="font-semibold text-slate-800">{sol.pacienteNombre || `Paciente #${sol.pacienteId}`}</p>
-                          <p className="text-slate-400 text-[11px]">DNI: {sol.pacienteDni || '-'}</p>
-                          <span className="text-[10px] text-slate-400 font-mono">Solicitud #{sol.id}</span>
-                        </td>
-                        <td className="px-4 py-3 max-w-xs">
-                          <p className="font-medium text-slate-800">{sol.motivoConsulta}</p>
-                          {sol.descripcionSintomas && (
-                            <p className="text-slate-500 text-[11px] truncate mt-0.5" title={sol.descripcionSintomas}>
-                              {sol.descripcionSintomas}
-                            </p>
-                          )}
-                          {sol.observacionesClinicas && (
-                            <p className="text-blue-700 bg-blue-50 p-1 rounded text-[10px] mt-1">
-                              <strong>Obs. profesional:</strong> {sol.observacionesClinicas}
-                            </p>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          {badgePrioridad(
-                            sol.prioridadEfectiva,
-                            sol.estadoValidacion === 'VALIDADA',
-                            sol.signosAlarma || sol.derivacionHumana
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`inline-block px-2 py-0.5 rounded text-[11px] font-medium ${
-                              sol.estado === 'RESERVADA'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : sol.estado === 'DERIVADA_URGENTE'
-                                ? 'bg-red-100 text-red-800 font-bold'
-                                : 'bg-slate-100 text-slate-700'
-                            }`}
-                          >
-                            {sol.estado}
-                          </span>
-                          {sol.turnoId && (
-                            <p className="text-[10px] text-emerald-700 mt-0.5">Turno #{sol.turnoId}</p>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-right space-x-2">
-                          {/* Validar Prioridad: solo odontólogo o admin */}
-                          {rol === 'ODONTOLOGO' && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSolicitudParaValidar(sol)
-                                setNuevaPrioridad(sol.prioridadEfectiva || 'AMARILLO')
-                                setObservacionesValidacion(sol.observacionesClinicas || '')
-                              }}
-                              className="px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold transition-colors"
+                    {solicitudesFiltradas.map((sol) => {
+                      const citaAsociada = sol.turnoId ? citaPorTurno.get(sol.turnoId) : undefined
+                      const citaId = citaAsociada?.citaId || citaAsociada?.id
+                      return (
+                        <tr key={sol.id} className={`transition-colors ${rowAccent(sol.prioridadEfectiva)}`}>
+                          <td className="px-4 py-3.5 align-top">
+                            <p className="font-bold text-slate-900">{sol.pacienteNombre || `Paciente #${sol.pacienteId}`}</p>
+                            <p className="text-slate-500 text-[11px]">DNI: {sol.pacienteDni || '-'}</p>
+                            <div className="mt-1 flex items-center gap-1.5 text-[10px] text-slate-400">
+                              <span className="font-mono">#{sol.id}</span>
+                              {sol.fechaCreacion && <span>· {formatFechaCorta(sol.fechaCreacion)}</span>}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3.5 max-w-sm align-top">
+                            <p className="font-semibold text-slate-800">{sol.motivoConsulta}</p>
+                            {sol.descripcionSintomas && (
+                              <p className="text-slate-600 text-[11px] line-clamp-2 mt-0.5">
+                                {sol.descripcionSintomas}
+                              </p>
+                            )}
+                            {sol.observacionesClinicas && (
+                              <p className="text-blue-800 bg-blue-50 border border-blue-100 px-2 py-1 rounded-lg text-[10px] mt-1.5">
+                                <strong>Obs. profesional:</strong> {sol.observacionesClinicas}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 align-top">
+                            {badgePrioridad(
+                              sol.prioridadEfectiva,
+                              sol.estadoValidacion === 'VALIDADA',
+                              sol.signosAlarma || sol.derivacionHumana
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 align-top">
+                            <span
+                              className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                                sol.estado === 'RESERVADA'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : sol.estado === 'DERIVADA_URGENTE'
+                                  ? 'bg-red-100 text-red-800'
+                                  : 'bg-slate-100 text-slate-700'
+                              }`}
                             >
-                              Validar
-                            </button>
-                          )}
+                              {sol.estado}
+                            </span>
+                            {sol.turnoId && (
+                              <p className="text-[11px] font-semibold text-emerald-700 mt-1">Turno #{sol.turnoId}</p>
+                            )}
+                            {sol.profesionalValidadorNombre && (
+                              <p className="text-[10px] text-slate-400 mt-0.5">Val.: {sol.profesionalValidadorNombre}</p>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 text-right align-top">
+                            <div className="inline-flex flex-wrap justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setSolicitudDetalle(sol)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 text-xs font-semibold"
+                                title="Ver detalle clínico completo"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                Detalle
+                              </button>
 
-                          {/* Reservar Turno: recepcionista u odontólogo si aún no está reservada */}
-                          {sol.estado !== 'RESERVADA' && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSolicitudParaReservar(sol)
-                                setFechaReserva(new Date().toISOString().split('T')[0])
-                                setReservaConflictError(null)
-                              }}
-                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold transition-colors shadow-xs"
-                            >
-                              Reservar
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                              {canValidate && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSolicitudParaValidar(sol)
+                                    setNuevaPrioridad(sol.prioridadEfectiva || 'AMARILLO')
+                                    setObservacionesValidacion(sol.observacionesClinicas || '')
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 text-xs font-semibold transition-colors"
+                                >
+                                  Validar
+                                </button>
+                              )}
+
+                              {sol.estado !== 'RESERVADA' && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSolicitudParaReservar(sol)
+                                    if (odontologosList.length > 0 && !odontologosList.some((d) => String(d.id) === odontologoIdReserva)) {
+                                      setOdontologoIdReserva(String(odontologosList[0].id))
+                                    }
+                                    setFechaReserva(new Date().toISOString().split('T')[0])
+                                    setReservaConflictError(null)
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold transition-colors shadow-xs"
+                                >
+                                  Reservar
+                                </button>
+                              )}
+
+                              {citaAsociada?.enlaceFuncional && citaAsociada.enlaceVideo && (
+                                <a
+                                  href={citaAsociada.enlaceVideo}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-violet-600 text-white hover:bg-violet-700 text-xs font-semibold"
+                                >
+                                  <PhoneCall className="w-3.5 h-3.5" />
+                                  Sala
+                                </a>
+                              )}
+
+                              {canValidate && citaId && citaAsociada?.enlaceFuncional && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleRevocarEnlace(citaId)}
+                                  title="Revocar enlace de videollamada"
+                                  className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-semibold"
+                                >
+                                  <Ban className="w-3.5 h-3.5" />
+                                  Revocar
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
             )}
+          </div>
+
+          {/* Tira de Salas de Videoconsulta Activas */}
+          {salasActivas.length > 0 && (
+            <section className="rounded-2xl border border-violet-200 bg-white/95 p-5 shadow-sm backdrop-blur-xl space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                  <Video className="h-4 w-4 text-violet-600" />
+                  Salas de Videoconsulta Habilitadas ({salasActivas.length})
+                </h3>
+                <span className="text-[11px] font-medium text-violet-700">Enlaces seguros vigentes</span>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                {salasActivas.map((cita) => {
+                  const idSala = cita.citaId || cita.id || cita.turnoId
+                  return (
+                    <div
+                      key={idSala}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-violet-100 bg-violet-50/40 p-3.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate">
+                          {cita.pacienteNombre || `Turno #${cita.turnoId}`}
+                        </p>
+                        <p className="text-[11px] text-slate-600">
+                          {cita.fecha} · {cita.hora?.slice(0, 5)} · {cita.odontologoNombre || 'Equipo clínico'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {cita.enlaceVideo && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => void copyVideoLink(cita.enlaceVideo!)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              {copiedUrl === cita.enlaceVideo ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                              {copiedUrl === cita.enlaceVideo ? 'Copiado' : 'Copiar'}
+                            </button>
+                            <a
+                              href={cita.enlaceVideo}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 rounded-lg bg-violet-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-violet-700"
+                            >
+                              <PhoneCall className="h-3.5 w-3.5" />
+                              Entrar
+                            </a>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* Modal: Detalle Clínico Completo del Caso */}
+      {solicitudDetalle && (
+        <div className="fixed inset-0 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-blue-700">
+                  Caso de Teletriaje #{solicitudDetalle.id}
+                </p>
+                <h3 className="text-lg font-extrabold text-slate-900">
+                  {solicitudDetalle.pacienteNombre || `Paciente #${solicitudDetalle.pacienteId}`}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  DNI: {solicitudDetalle.pacienteDni || '-'} · Origen: {solicitudDetalle.origen} · Ingreso: {formatFechaCorta(solicitudDetalle.fechaCreacion)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSolicitudDetalle(null)}
+                aria-label="Cerrar detalle"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3 border border-slate-200">
+                {badgePrioridad(
+                  solicitudDetalle.prioridadEfectiva,
+                  solicitudDetalle.estadoValidacion === 'VALIDADA',
+                  solicitudDetalle.signosAlarma || solicitudDetalle.derivacionHumana,
+                )}
+                <div className="text-right">
+                  <p className="text-[11px] text-slate-500">Sugerida inicial: <strong>{solicitudDetalle.prioridadSugerida}</strong></p>
+                  {solicitudDetalle.prioridadValidada && (
+                    <p className="text-[11px] text-blue-700">Validada clínica: <strong>{solicitudDetalle.prioridadValidada}</strong></p>
+                  )}
+                  {solicitudDetalle.profesionalValidadorNombre && (
+                    <p className="text-[10px] text-slate-400">Por {solicitudDetalle.profesionalValidadorNombre}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 p-3.5 space-y-1.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Motivo de consulta</p>
+                <p className="text-sm font-semibold text-slate-900">{solicitudDetalle.motivoConsulta}</p>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 pt-2">Descripción completa de síntomas</p>
+                <p className="text-xs leading-relaxed text-slate-700">
+                  {solicitudDetalle.descripcionSintomas || 'El paciente no adjuntó detalles adicionales.'}
+                </p>
+              </div>
+
+              {solicitudDetalle.observacionesClinicas && (
+                <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-blue-900">Observaciones del profesional</p>
+                  <p className="mt-1 text-xs text-blue-950">{solicitudDetalle.observacionesClinicas}</p>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                <div className="flex flex-wrap gap-2">
+                  <SafeLink
+                    to="/historias-clinicas"
+                    className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100"
+                  >
+                    <ClipboardList className="h-3.5 w-3.5" />
+                    Historia Clínica
+                  </SafeLink>
+                  <SafeLink
+                    to={`/pacientes/${solicitudDetalle.pacienteId}/odontograma`}
+                    className="inline-flex items-center gap-1 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-800 hover:bg-blue-100"
+                  >
+                    <Stethoscope className="h-3.5 w-3.5" />
+                    Odontograma
+                  </SafeLink>
+                </div>
+                <div className="flex gap-2">
+                  {canValidate && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = solicitudDetalle
+                        setSolicitudDetalle(null)
+                        setSolicitudParaValidar(target)
+                        setNuevaPrioridad(target.prioridadEfectiva || 'AMARILLO')
+                        setObservacionesValidacion(target.observacionesClinicas || '')
+                      }}
+                      className="rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-blue-700"
+                    >
+                      Validar prioridad
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSolicitudDetalle(null)}
+                    className="rounded-xl border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                  >
+                    Cerrar
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Nueva Consulta de Teletriaje en Vivo */}
+      {showNuevaModal && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-bold text-lg text-slate-900 flex items-center gap-2">
+                  <Sparkles className="w-5 h-5 text-blue-600" />
+                  Nueva Consulta de Teletriaje
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Evaluación orientativa instantánea por síntomas (siempre sujeta a validación profesional).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowNuevaModal(false)}
+                aria-label="Cerrar modal"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Ejemplos rápidos para probar el semáforo:</p>
+              <div className="flex flex-wrap gap-1.5">
+                {EJEMPLOS_RAPIDOS.map((ej) => (
+                  <button
+                    key={ej.label}
+                    type="button"
+                    onClick={() => {
+                      setNuevoMotivo(ej.motivo)
+                      setNuevosSintomas(ej.sintomas)
+                    }}
+                    className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition hover:opacity-85 ${ej.badge}`}
+                  >
+                    {ej.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <form onSubmit={handleCrearSolicitud} className="space-y-4">
+              <div>
+                <label htmlFor="nuevaTriajePaciente" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Paciente
+                </label>
+                {pacientesList.length > 0 ? (
+                  <select
+                    id="nuevaTriajePaciente"
+                    value={nuevaPacienteId}
+                    onChange={(e) => setNuevaPacienteId(e.target.value)}
+                    required
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800"
+                  >
+                    {pacientesList.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nombre} {p.apellido} {p.dni ? `· DNI ${p.dni}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    id="nuevaTriajePaciente"
+                    type="number"
+                    min="1"
+                    value={nuevaPacienteId}
+                    onChange={(e) => setNuevaPacienteId(e.target.value)}
+                    required
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800"
+                  />
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="nuevoMotivoTriaje" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Motivo de consulta *
+                </label>
+                <input
+                  id="nuevoMotivoTriaje"
+                  type="text"
+                  required
+                  value={nuevoMotivo}
+                  onChange={(e) => setNuevoMotivo(e.target.value)}
+                  placeholder="Ej. Cara hinchada con dolor fuerte y fiebre / Limpieza dental"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="nuevosSintomasTriaje" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Descripción detallada de síntomas
+                </label>
+                <textarea
+                  id="nuevosSintomasTriaje"
+                  rows={3}
+                  value={nuevosSintomas}
+                  onChange={(e) => setNuevosSintomas(e.target.value)}
+                  placeholder="Tiempo de evolución, fiebre, inflamación, sensibilidad al frío, traumatismo..."
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs text-slate-800"
+                />
+              </div>
+
+              <div
+                className={`rounded-xl border p-3.5 text-xs ${
+                  previewTriaje.prioridad === 'ROJO'
+                    ? 'border-red-300 bg-red-50 text-red-900'
+                    : previewTriaje.prioridad === 'AMARILLO'
+                    ? 'border-amber-300 bg-amber-50 text-amber-900'
+                    : 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                }`}
+              >
+                <p className="font-bold flex items-center gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Prioridad orientativa sugerida: {previewTriaje.prioridad}
+                  {previewTriaje.alarma ? ' · SIGNOS DE ALARMA' : ''}
+                </p>
+                <p className="mt-1">{previewTriaje.razon}</p>
+                <p className="mt-1 text-[11px] opacity-80">
+                  Ingresará en estado <strong>SUGERIDA</strong> hasta que un odontólogo la valide.
+                </p>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowNuevaModal(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingSolicitud || !nuevoMotivo.trim()}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition-colors"
+                >
+                  {creatingSolicitud ? 'Registrando…' : 'Enviar a cola prioritaria'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
@@ -874,17 +1603,34 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="odontologoSelect" className="block text-xs font-semibold text-slate-700 mb-1">
-                    ID Odontólogo:
+                    {odontologosList.length > 0 ? 'Odontólogo:' : 'ID Odontólogo:'}
                   </label>
-                  <input
-                    id="odontologoSelect"
-                    type="number"
-                    min="1"
-                    value={odontologoIdReserva}
-                    onChange={(e) => setOdontologoIdReserva(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800"
-                    required
-                  />
+                  {odontologosList.length > 0 ? (
+                    <select
+                      id="odontologoSelect"
+                      value={odontologoIdReserva}
+                      onChange={(e) => setOdontologoIdReserva(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800"
+                      required
+                    >
+                      {odontologosList.map((doc) => (
+                        <option key={doc.id} value={doc.id}>
+                          Dr./Dra. {doc.nombre} {doc.apellido}
+                          {doc.especialidad?.nombre ? ` · ${doc.especialidad.nombre}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      id="odontologoSelect"
+                      type="number"
+                      min="1"
+                      value={odontologoIdReserva}
+                      onChange={(e) => setOdontologoIdReserva(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800"
+                      required
+                    />
+                  )}
                 </div>
 
                 <div>
@@ -903,7 +1649,7 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
 
                 <div>
                   <label htmlFor="horaReservaInput" className="block text-xs font-semibold text-slate-700 mb-1">
-                    Horario:
+                    Horario {horariosLibres.length > 0 ? `(${horariosLibres.length} libres)` : ''}:
                   </label>
                   <select
                     id="horaReservaInput"
@@ -911,12 +1657,11 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
                     onChange={(e) => setHoraReserva(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800 font-mono"
                   >
-                    <option value="09:00">09:00</option>
-                    <option value="10:00">10:00</option>
-                    <option value="11:00">11:00</option>
-                    <option value="14:00">14:00</option>
-                    <option value="15:00">15:00</option>
-                    <option value="16:00">16:00</option>
+                    {horarioOptions.map((h) => (
+                      <option key={h} value={h}>
+                        {h}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -935,7 +1680,6 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
                 </div>
               </div>
 
-              {/* Consentimiento informado obligatorio */}
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
                 <label className="flex items-start gap-2 cursor-pointer">
                   <input
@@ -958,7 +1702,7 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
                     className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                   />
                   <span className="text-xs text-slate-600">
-                    Generar enlace de sala virtual si el proveedor de video está disponible.
+                    Generar enlace de sala virtual para videoconsulta si el proveedor está habilitado.
                   </span>
                 </label>
               </div>
@@ -1018,165 +1762,6 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
                 Sala virtual: Pendiente de habilitación por proveedor de video.
               </span>
             )}
-          </div>
-        </div>
-      )}
-
-      {/* Modal Nueva Solicitud de Teletriaje */}
-      {modalNuevaSolicitudOpen && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h3 className="font-bold text-lg text-slate-800 flex items-center gap-2">
-                  <Video className="w-5 h-5 text-blue-600" />
-                  Nueva Solicitud de Teletriaje
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Registrá una consulta para ingreso en la cola de prioridad clínica.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setModalNuevaSolicitudOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
-              >
-                <XCircle className="w-5 h-5" />
-              </button>
-            </div>
-
-            {nuevaSolError && (
-              <div className="bg-red-50 border border-red-300 text-red-800 p-3 rounded-xl text-xs flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
-                <span>{nuevaSolError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleCrearSolicitud} className="space-y-4">
-              <div>
-                <label htmlFor="nuevaSolPacienteSelect" className="block text-xs font-semibold text-slate-700 mb-1">
-                  Paciente:
-                </label>
-                {listaPacientes.length > 0 ? (
-                  <select
-                    id="nuevaSolPacienteSelect"
-                    value={nuevaSolPacienteId}
-                    onChange={(e) => setNuevaSolPacienteId(e.target.value)}
-                    required
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800"
-                  >
-                    {listaPacientes.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.nombre} {p.apellido} {p.dni ? `· DNI: ${p.dni}` : ''}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    id="nuevaSolPacienteSelect"
-                    type="number"
-                    min="1"
-                    placeholder="ID del paciente"
-                    value={nuevaSolPacienteId}
-                    onChange={(e) => setNuevaSolPacienteId(e.target.value)}
-                    required
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800"
-                  />
-                )}
-              </div>
-
-              <div>
-                <label htmlFor="nuevaSolMotivoInput" className="block text-xs font-semibold text-slate-700 mb-1">
-                  Motivo de la Consulta:
-                </label>
-                <input
-                  id="nuevaSolMotivoInput"
-                  type="text"
-                  required
-                  placeholder="Ej: Dolor agudo persistente en pieza 36"
-                  value={nuevaSolMotivo}
-                  onChange={(e) => setNuevaSolMotivo(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="nuevaSolSintomasTextarea" className="block text-xs font-semibold text-slate-700 mb-1">
-                  Descripción de Síntomas:
-                </label>
-                <textarea
-                  id="nuevaSolSintomasTextarea"
-                  rows={3}
-                  placeholder="Describí los síntomas clínicos, inflamación, escala de dolor o medicación tomada..."
-                  value={nuevaSolSintomas}
-                  onChange={(e) => setNuevaSolSintomas(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs text-slate-800"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="nuevaSolPrioridadSelect" className="block text-xs font-semibold text-slate-700 mb-1">
-                    Semáforo Sugerido:
-                  </label>
-                  <select
-                    id="nuevaSolPrioridadSelect"
-                    value={nuevaSolPrioridad}
-                    onChange={(e) => setNuevaSolPrioridad(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800 font-medium"
-                  >
-                    <option value="ROJO">Rojo (Urgente / Alta)</option>
-                    <option value="AMARILLO">Amarillo (Media / Moderada)</option>
-                    <option value="VERDE">Verde (Baja / Rutina)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label htmlFor="nuevaSolOrigenSelect" className="block text-xs font-semibold text-slate-700 mb-1">
-                    Canal de Origen:
-                  </label>
-                  <select
-                    id="nuevaSolOrigenSelect"
-                    value={nuevaSolOrigen}
-                    onChange={(e) => setNuevaSolOrigen(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800"
-                  >
-                    <option value="PRESENCIAL">Presencial / Guardia</option>
-                    <option value="TELEFONICO">Telefónico</option>
-                    <option value="WEB">Web / Portal</option>
-                  </select>
-                </div>
-              </div>
-
-              <label className="flex items-center gap-2 cursor-pointer bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-                <input
-                  type="checkbox"
-                  checked={nuevaSolSignosAlarma}
-                  onChange={(e) => setNuevaSolSignosAlarma(e.target.checked)}
-                  className="rounded text-red-600 focus:ring-red-500"
-                />
-                <span className="text-xs text-slate-700 font-medium">
-                  Presenta signos de alarma (fiebre, trismo, sangrado severo o disfagia)
-                </span>
-              </label>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setModalNuevaSolicitudOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={nuevaSolLoading || !nuevaSolMotivo.trim() || !nuevaSolPacienteId}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition-colors disabled:opacity-50"
-                >
-                  {nuevaSolLoading ? 'Registrando...' : 'Registrar Solicitud'}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}
