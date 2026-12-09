@@ -202,7 +202,7 @@ export function CentroInteligentePage({ token: propToken }: { token?: string } =
           hora: normalizedHora,
           motivo: 'Turno asignado desde Centro Inteligente',
           estado: 'CONFIRMADO',
-          pacienteId,
+          pacienteId: patientId,
           odontologoId: dentistId,
         },
       })
