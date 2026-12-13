@@ -15,7 +15,7 @@ function renderPortal(path = '/') {
 
 describe('PortalPaciente', () => {
   const fetchMock = vi.fn()
-  beforeEach(() => { vi.stubGlobal('fetch', fetchMock); localStorage.clear(); delete document.documentElement.dataset.theme })
+  beforeEach(() => { fetchMock.mockReset().mockResolvedValue(response([])); vi.stubGlobal('fetch', fetchMock); localStorage.clear(); delete document.documentElement.dataset.theme })
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); localStorage.clear(); delete document.documentElement.dataset.theme })
 
   it('shows phone destinations and dismisses the sheet on navigation and close', () => {
@@ -78,9 +78,54 @@ describe('PortalPaciente', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Tus reportes' })).not.toBeNull()
   })
 
+  const missing = () => response({ code: 'PATIENT_PROFILE_MISSING' }, 404)
+  const own = { id: 7, nombre: 'Demo', apellido: 'Paciente', dni: '12345678' }
+
+  it.each([403, 404, 409, 503])('does not offer creation for an unspecified %i', async status => {
+    fetchMock.mockResolvedValueOnce(response({ error: 'Unknown' }, status))
+      .mockResolvedValueOnce(missing())
+    renderPortal()
+    const retry = await screen.findByRole('button', { name: 'Volver a consultar' })
+    expect(screen.queryByLabelText('DNI')).toBeNull()
+    fireEvent.click(retry)
+    expect(await screen.findByLabelText('DNI')).toBeInTheDocument()
+  })
+
+  async function submitConflict(recheck: Response) {
+    fetchMock.mockResolvedValueOnce(missing()).mockResolvedValueOnce(response({ error: 'Conflict' }, 409)).mockResolvedValueOnce(recheck)
+    renderPortal()
+    fireEvent.change(await screen.findByLabelText('DNI'), { target: { value: '12345679' } })
+    fireEvent.change(screen.getByLabelText('Fecha de nacimiento'), { target: { value: '2000-01-01' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Crear mi ficha' }))
+  }
+
+  it('recovers the authenticated profile after a creation race', async () => {
+    await submitConflict(response(own))
+    fetchMock.mockImplementation(() => Promise.resolve(response([])))
+    expect(await screen.findByText('Demo Paciente')).toBeInTheDocument()
+    expect(screen.queryByLabelText('DNI')).toBeNull()
+    expect(fetchMock.mock.calls[2][1]).toMatchObject({ method: 'GET', headers: { Authorization: 'Bearer patient-token' } })
+  })
+
+  it('blocks creation when the conflict recheck fails', async () => {
+    await submitConflict(response({}, 503))
+    expect(await screen.findByRole('button', { name: 'Volver a consultar' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('DNI')).toBeNull()
+  })
+  it('keeps conflict guidance across navigation and lets the patient fix a typo', async () => {
+    await submitConflict(missing())
+    expect(await screen.findByText(/verificar tu identidad/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: 'Mis turnos' }))
+    expect(screen.queryByText('Conflict')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Crear mi ficha' })).toBeDisabled()
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    fireEvent.change(screen.getByLabelText('DNI'), { target: { value: own.dni } })
+    expect(screen.getByRole('button', { name: 'Crear mi ficha' })).toBeEnabled()
+  })
   it('creates a patient profile before accepting a self-reported observation', async () => {
-    fetchMock.mockResolvedValueOnce(response({ message: 'No profile' }, 404))
+    fetchMock.mockResolvedValueOnce(response({ code: 'PATIENT_PROFILE_MISSING' }, 404))
       .mockResolvedValueOnce(response({ id: 7, nombre: 'Ana', apellido: 'Nieto', dni: '44239570', email: 'ana@example.com' }, 201))
+      .mockResolvedValueOnce(response([])) // Booking doctors
       .mockResolvedValueOnce(response({ id: 1, pacienteId: 7, pieza: 11, dolor: 3, sintomas: 'Molestia', estado: 'PENDIENTE' }, 201))
       .mockResolvedValueOnce(response([{ id: 1, pacienteId: 7, pieza: 11, dolor: 3, sintomas: 'Molestia', estado: 'PENDIENTE', fotoDisponible: false }]))
 

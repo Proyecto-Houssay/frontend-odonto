@@ -339,11 +339,20 @@ export function getTurnoStatusUi(estado?: string) {
   }
 }
 
-export function PortalPaciente({ token, onLogout }: { token: string; onLogout: () => void }) {
+type PortalProps = { token: string; onLogout: () => void }
+
+export function PortalPaciente(props: PortalProps) {
+  return <PatientSession key={props.token} {...props} />
+}
+
+function PatientSession({ token, onLogout }: PortalProps) {
   const location = useLocation()
   const [perfil, setPerfil] = useState<Perfil | null>(null)
+  const [missing, setMissing] = useState(false)
+  const [conflictDni, setConflictDni] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [dni, setDni] = useState('')
+  const unchangedConflict = conflictDni !== null && conflictDni === dni.trim()
   const [fechaNacimiento, setFechaNacimiento] = useState('')
   const [telefono, setTelefono] = useState('')
   const [editTelefono, setEditTelefono] = useState('')
@@ -490,9 +499,12 @@ export function PortalPaciente({ token, onLogout }: { token: string; onLogout: (
   useEffect(() => {
     let active = true
     async function load() {
+      setMissing(false)
       try {
         const current = await apiRequest<Perfil>('/portal-paciente/perfil', { token })
         if (!active) return
+        if (!Number.isSafeInteger(current?.id) || current.id <= 0) throw new Error('Perfil inválido')
+        setConflictDni(null)
         setPerfil(current)
         setEditTelefono(current.telefono || '')
         const [reportList, ownTurnos, ownTreatments] = await Promise.all([
@@ -522,8 +534,13 @@ export function PortalPaciente({ token, onLogout }: { token: string; onLogout: (
         }
       } catch (failure) {
         if (!active) return
-        if (!(failure instanceof ApiError && failure.status === 404)) {
-          setError(failure instanceof Error ? failure.message : 'No se pudo cargar el portal.')
+        setPerfil(null)
+        if (failure instanceof ApiError && failure.status === 404 && failure.code === 'PATIENT_PROFILE_MISSING') {
+          setMissing(true)
+        } else {
+          setError(failure instanceof ApiError && failure.status === 409
+            ? 'Solicita al consultorio que verifique tu identidad y revise el vínculo de tu cuenta.'
+            : 'No se pudo verificar tu ficha. Intenta nuevamente o vuelve a iniciar sesión.')
         }
       } finally {
         if (active) setLoading(false)
@@ -536,8 +553,15 @@ export function PortalPaciente({ token, onLogout }: { token: string; onLogout: (
     }
   }, [token, reloadKey])
 
+  function recheckProfile() {
+    setError('')
+    setLoading(true)
+    setReloadKey(value => value + 1)
+  }
+
   async function crearPerfil(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!missing || busy || unchangedConflict) return
     setBusy(true)
     setError('')
     setNotice('')
@@ -547,6 +571,12 @@ export function PortalPaciente({ token, onLogout }: { token: string; onLogout: (
         token,
         body: { dni: dni.trim(), telefono: telefono.trim(), fechaNacimiento },
       })
+      setMissing(false)
+      if (!Number.isSafeInteger(created?.id) || created.id <= 0) {
+        recheckProfile()
+        return
+      }
+      setConflictDni(null)
       setPerfil(created)
       setEditTelefono(created.telefono || '')
       setReports([])
@@ -555,7 +585,12 @@ export function PortalPaciente({ token, onLogout }: { token: string; onLogout: (
       setTratamientosError('')
       setNotice('Tu ficha quedó vinculada a esta cuenta.')
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'No se pudo crear la ficha.')
+      if (failure instanceof ApiError && failure.status === 409) {
+        setConflictDni(dni.trim())
+        recheckProfile()
+      } else {
+        setError('No se pudo crear la ficha. Revisa los datos e intenta nuevamente.')
+      }
     } finally {
       setBusy(false)
     }
@@ -857,17 +892,26 @@ export function PortalPaciente({ token, onLogout }: { token: string; onLogout: (
               />
             ) : loading ? (
               <p className="rounded-xl bg-white/90 p-5 font-medium">Cargando tu información…</p>
+            ) : !perfil && !missing ? (
+              <button type="button" className={primaryClass} onClick={recheckProfile}>Volver a consultar</button>
             ) : !perfil ? (
               <section
                 id="mis-datos"
                 className="rounded-2xl border border-slate-300 bg-white/90 p-5 shadow-lg shadow-blue-950/5 backdrop-blur-xl"
               >
+                {conflictDni !== null ? (
+                  <div className="mb-4">
+                    <p role="alert">No se pudo vincular la ficha. Si escribiste mal el DNI, corrígelo. Si es correcto, contacta al consultorio para verificar tu identidad y solicitar la vinculación de tu cuenta.</p>
+                    <button type="button" className={primaryClass} disabled={busy} onClick={recheckProfile}>Volver a consultar</button>
+                  </div>
+                ) : <>
                 <h2 className="mb-2 text-lg font-bold text-slate-950">
                   Completá tu ficha para ver {page.title.toLocaleLowerCase('es-AR')}
                 </h2>
                 <p className="mb-5 text-sm text-slate-700">
                   Tu cuenta todavía no tiene una ficha de paciente vinculada. Completá tus datos abajo para consultar tus turnos, tratamientos, reportes y odontograma, o pedí al administrador que vincule tu ficha si ya te atendiste en el consultorio.
                 </p>
+                </>}
                 <form onSubmit={crearPerfil} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   <label className="block text-sm font-semibold">
                     DNI
@@ -901,7 +945,7 @@ export function PortalPaciente({ token, onLogout }: { token: string; onLogout: (
                     />
                   </label>
                   <div className="flex items-end">
-                    <button type="submit" disabled={busy} className={primaryClass}>
+                    <button type="submit" disabled={busy || unchangedConflict} className={primaryClass}>
                       Crear mi ficha
                     </button>
                   </div>

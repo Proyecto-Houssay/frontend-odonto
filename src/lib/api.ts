@@ -10,10 +10,13 @@ type ApiRequestOptions = {
 export class ApiError extends Error {
   status: number
 
-  constructor(message: string, status: number) {
+  code?: string
+
+  constructor(message: string, status: number, code?: string) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.code = code
   }
 }
 
@@ -63,6 +66,10 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       payload = raw
     }
   }
-  if (!response.ok) throw new ApiError(readMessage(payload, response.status), response.status)
+  if (!response.ok) {
+    const code = payload && typeof payload === 'object' && 'code' in payload && typeof payload.code === 'string'
+      ? payload.code : undefined
+    throw new ApiError(readMessage(payload, response.status), response.status, code)
+  }
   return payload as T
 }
