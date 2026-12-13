@@ -78,6 +78,7 @@ describe('MiOdontograma', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Volver a vista 2D' }))
     expect(screen.queryByRole('slider', { name: 'Rotar arcada dental' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Activar vista 3D interactiva' }))
+    expect(screen.getByRole('slider').parentElement).toHaveClass('flex-wrap')
     expect(screen.getByText(/Vista de perspectiva 3D/)).not.toBeNull()
     expect(screen.getByRole('slider', { name: 'Rotar arcada dental' })).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Mostrar números FDI' }))

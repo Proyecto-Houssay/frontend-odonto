@@ -724,7 +724,7 @@ function LateralDentitionIllustration({
   ) {
     return (
       <div className="rounded-xl border border-rose-300/35 bg-[#220915] p-3.5">
-        <div className="mb-2 flex items-center justify-between">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h4 className="text-xs font-extrabold uppercase tracking-wider text-rose-200">{title}</h4>
             <p className="text-[11px] text-rose-100/80">{subtitle}</p>
@@ -1145,7 +1145,7 @@ export function MiOdontograma({ token }: { token: string }) {
   }
 
   return (
-    <section className="patient-chart-card rounded-2xl border border-slate-300 bg-white/90 p-5 shadow-lg shadow-blue-950/5 backdrop-blur-xl sm:p-6">
+    <section className="patient-chart-card min-w-0 [overflow-wrap:anywhere] rounded-2xl border border-slate-300 bg-white/90 p-5 shadow-lg shadow-blue-950/5 backdrop-blur-xl sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-xl font-extrabold text-slate-950">Mi odontograma</h2>
@@ -1189,7 +1189,7 @@ export function MiOdontograma({ token }: { token: string }) {
                   aria-label={labelMode === 'fdi' ? 'Mostrar nombres anatómicos' : 'Mostrar números FDI'}
                   aria-pressed={labelMode === 'anatomical'}
                   onClick={() => setLabelMode(value => (value === 'fdi' ? 'anatomical' : 'fdi'))}
-                  className="patient-chart-control"
+                  className="patient-chart-control max-w-full"
                 >
                   {labelMode === 'fdi' ? 'Mostrar nombres' : 'Mostrar números FDI'}
                 </button>
@@ -1198,7 +1198,7 @@ export function MiOdontograma({ token }: { token: string }) {
                   aria-label={viewMode === '2d' ? 'Activar vista 3D interactiva' : 'Volver a vista 2D'}
                   aria-pressed={viewMode === '3d'}
                   onClick={() => setViewMode(value => (value === '2d' ? '3d' : '2d'))}
-                  className="patient-chart-control"
+                  className="patient-chart-control max-w-full"
                 >
                   {viewMode === '2d' ? 'Vista 3D interactiva' : 'Vista 2D'}
                 </button>
@@ -1231,10 +1231,10 @@ export function MiOdontograma({ token }: { token: string }) {
             </div>
 
             {viewMode === '3d' && (
-              <div className="patient-rotation-control">
+              <div className="patient-rotation-control min-w-0 max-w-full flex-wrap">
                 <label htmlFor="dental-arch-rotation">Rotar arcada dental</label>
                 <input
-                  id="dental-arch-rotation"
+                  className="min-w-0 max-w-full" id="dental-arch-rotation"
                   aria-label="Rotar arcada dental"
                   type="range"
                   min="-24"
@@ -1288,7 +1288,7 @@ export function MiOdontograma({ token }: { token: string }) {
               )}
 
               {/* Arcadas en Herradura (Boca Abierta con Paladar y Lengua en 3D / Plano de 4 Cuadrantes en 2D) */}
-              <div className="patient-mouth-horseshoe-wrapper">
+              <div className="patient-mouth-horseshoe-wrapper min-w-[36rem]">
                 {renderArch('superior', ARCADA_SUPERIOR, 'upper')}
 
                 <div className="patient-cruciform-divider" aria-hidden="true">

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import {
   Activity,
   AlertCircle,
@@ -144,6 +144,61 @@ const PATIENT_LINKS = [
   { label: 'Mi Cuenta y Mensajes', to: '/mi-cuenta', icon: UserRound },
   { label: 'Asistente IA', to: '/chatbot', icon: MessageCircle },
 ] as const
+
+const phoneQuery = '(max-width: 639px)'
+const shortcuts = [
+  { path: '/', title: 'Inicio' },
+  { path: '/mis-turnos', title: 'Turnos' },
+  { path: '/mi-odontograma', title: 'Odontograma' },
+]
+const extraLinks = PATIENT_LINKS.filter(link => !shortcuts.some(item => item.path === link.to))
+
+function PatientPhoneNav() {
+  const sheet = useRef<HTMLDialogElement>(null)
+  const location = useLocation()
+  useEffect(() => {
+    if (sheet.current?.open) sheet.current.close()
+  }, [location])
+
+  return (
+    <>
+      <nav className="patient-tabs" aria-label="Navegación del paciente" data-tour="patient-navigation">
+        {shortcuts.map(({ path, title }) => {
+          const { to, icon: Icon } = PATIENT_LINKS.find(link => link.to === path)!
+          return (
+            <NavLink key={to} to={to} end data-tour={`patient-nav-${to.slice(1) || 'inicio'}`}>
+              <span><Icon aria-hidden size={22} /></span>
+              {title}
+            </NavLink>
+          )
+        })}
+        <button type="button" aria-haspopup="dialog" aria-controls="patient-more"
+          data-tour="patient-nav-mis-datos" data-active={extraLinks.some(link => link.to === location.pathname)}
+          onClick={() => sheet.current?.showModal()}>
+          <span><Menu aria-hidden size={22} /></span>
+          Más
+        </button>
+      </nav>
+      <dialog ref={sheet} id="patient-more" aria-labelledby="patient-more-title"
+        onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation() }}
+        onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
+        <div>
+          <div className="flex items-center justify-between">
+            <h2 id="patient-more-title" className="text-lg font-bold">Más opciones</h2>
+            <button type="button" aria-label="Cerrar menú" onClick={() => sheet.current?.close()}>
+              <X aria-hidden className="mx-auto" />
+            </button>
+          </div>
+          {extraLinks.map(({ to, icon: Icon, label }) => (
+            <NavLink key={to} to={to} onClick={() => sheet.current?.close()}>
+              <Icon aria-hidden size={21} />{label}
+            </NavLink>
+          ))}
+        </div>
+      </dialog>
+    </>
+  )
+}
 
 const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = {
   '/': { title: 'Inicio', subtitle: 'Consultá tu resumen y registrá lo que observás.' },
@@ -312,6 +367,14 @@ export function PortalPaciente({ token, onLogout }: { token: string; onLogout: (
   const [notice, setNotice] = useState('')
   const [openedAt] = useState(() => Date.now())
   const [reloadKey, setReloadKey] = useState(0)
+  const [phone, setPhone] = useState(() => window.matchMedia?.(phoneQuery).matches ?? false)
+  useEffect(() => {
+    const media = window.matchMedia?.(phoneQuery)
+    if (!media) return
+    const sync = () => setPhone(media.matches)
+    media.addEventListener('change', sync)
+    return () => media.removeEventListener('change', sync)
+  }, [])
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const { theme, toggleTheme } = useTheme()
 
@@ -657,9 +720,9 @@ export function PortalPaciente({ token, onLogout }: { token: string; onLogout: (
             : 'linear-gradient(125deg, rgba(231, 232, 225, 0.86), rgba(231, 232, 225, 0.78)), url("/images/novadent-consultorio.png")',
       }}
     >
-      <div className="mx-auto grid w-full max-w-[1680px] gap-4 px-3 py-3 sm:px-5 sm:py-5 lg:grid-cols-[276px_minmax(0,1fr)] lg:gap-5 lg:px-6">
-        <aside className="sidebar flex flex-col rounded-2xl border border-slate-200 p-4 backdrop-blur-xl lg:sticky lg:top-5 lg:h-[calc(100vh-2.5rem)] lg:p-5">
-          <div className="flex items-center justify-between gap-2">
+      <div className="mx-auto grid w-full max-w-[1680px] grid-cols-1 gap-4 px-3 py-3 sm:px-5 sm:py-5 lg:grid-cols-[276px_minmax(0,1fr)] lg:gap-5 lg:px-6">
+        {phone ? <PatientPhoneNav /> : <aside className="sidebar flex min-w-0 flex-col rounded-2xl border border-slate-200 p-4 backdrop-blur-xl lg:sticky lg:top-5 lg:h-[calc(100vh-2.5rem)] lg:p-5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <NovadentBrand compact />
             <button
               type="button"
@@ -689,7 +752,7 @@ export function PortalPaciente({ token, onLogout }: { token: string; onLogout: (
                 data-tour={`patient-nav-${to.replace(/^\//, '') || 'inicio'}`}
                 onClick={() => setMobileNavOpen(false)}
                 className={({ isActive }) =>
-                  `sidebar-item flex min-h-10 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-xl border px-3 py-2 text-sm transition-all ${
+                  `sidebar-item flex min-h-10 shrink-0 items-center gap-2.5 ${mobileNavOpen ? 'whitespace-normal [overflow-wrap:anywhere] lg:whitespace-nowrap' : 'whitespace-nowrap'} rounded-xl border px-3 py-2 text-sm transition-all ${
                     isActive
                       ? 'active border-blue-700/80 bg-blue-600 font-bold text-white shadow-xs'
                       : 'border-transparent font-medium text-slate-700 hover:border-slate-200/80 hover:bg-blue-50/70 hover:text-blue-800'
@@ -716,7 +779,7 @@ export function PortalPaciente({ token, onLogout }: { token: string; onLogout: (
               </span>
             </div>
           </div>
-        </aside>
+        </aside>}
 
         <div className="min-w-0">
           <header
@@ -733,6 +796,7 @@ export function PortalPaciente({ token, onLogout }: { token: string; onLogout: (
               <p className="mt-0.5 text-sm font-medium text-slate-600">{page.subtitle}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
+              {phone && location.pathname !== '/chatbot' && <ChatbotFloatingWidget />}
               {/* Botón de Tema */}
               <button
                 type="button"
@@ -756,10 +820,11 @@ export function PortalPaciente({ token, onLogout }: { token: string; onLogout: (
               <button
                 type="button"
                 onClick={onLogout}
+                aria-label="Cerrar sesión"
                 style={{ backgroundColor: '#dc2626', color: '#ffffff', borderColor: '#b91c1c' }}
                 className="flex min-h-10 items-center gap-2 rounded-xl border border-red-700 bg-red-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-red-700"
               >
-                <LogOut size={15} className="text-white" /> Cerrar sesión
+                <LogOut size={15} className="text-white" /> <span>Cerrar sesión</span>
               </button>
             </div>
           </header>
@@ -1976,7 +2041,7 @@ export function PortalPaciente({ token, onLogout }: { token: string; onLogout: (
           </div>
         </div>
       </div>
-      {location.pathname !== '/chatbot' && <ChatbotFloatingWidget />}
+      {!phone && location.pathname !== '/chatbot' && <ChatbotFloatingWidget />}
       <RoleAwareTour role="PACIENTE" version="onboarding-v1" steps={PATIENT_TOUR_STEPS} />
     </main>
   )

@@ -18,6 +18,49 @@ describe('PortalPaciente', () => {
   beforeEach(() => { vi.stubGlobal('fetch', fetchMock); localStorage.clear(); delete document.documentElement.dataset.theme })
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); localStorage.clear(); delete document.documentElement.dataset.theme })
 
+  it('shows phone destinations and dismisses the sheet on navigation and close', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+    const proto = HTMLDialogElement.prototype
+    const original = Object.getOwnPropertyDescriptors(proto)
+    Object.defineProperties(proto, {
+      showModal: { configurable: true, value() { this.open = true } },
+      close: { configurable: true, value() { this.open = false } },
+    })
+    try {
+      fetchMock.mockReturnValue(new Promise(() => {}))
+      renderPortal('/mi-odontograma')
+      const nav = screen.getByRole('navigation', { name: 'Navegación del paciente' })
+      expect(Array.from(nav.querySelectorAll('a'), a => a.textContent)).toEqual(['Inicio', 'Turnos', 'Odontograma'])
+      expect(nav.querySelector('[aria-current="page"]')).toHaveTextContent('Odontograma')
+      const more = screen.getByRole('button', { name: 'Más' })
+      fireEvent.click(more)
+      const sheet = screen.getByRole('dialog', { name: 'Más opciones' })
+      expect(sheet.querySelectorAll('a')).toHaveLength(7)
+      fireEvent.keyDown(sheet, { key: 'Escape' })
+      expect(screen.getByText('Recorrido guiado')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Cerrar menú' }))
+      expect(sheet).not.toHaveAttribute('open')
+      fireEvent.click(more)
+      fireEvent.click(screen.getByRole('link', { name: 'Mis datos' }))
+      expect(sheet).not.toHaveAttribute('open')
+      expect(more).toHaveAttribute('data-active', 'true')
+    } finally {
+      Reflect.deleteProperty(proto, 'showModal')
+      Reflect.deleteProperty(proto, 'close')
+      Object.defineProperties(proto, original)
+    }
+  })
+
+  it('bounds mobile navigation while the odontogram is loading', () => {
+    fetchMock.mockReturnValue(new Promise(() => {}))
+    renderPortal('/mi-odontograma')
+    const nav = screen.getByRole('navigation', { name: 'Navegación del paciente' })
+    expect(nav.closest('aside')?.parentElement).toHaveClass('grid-cols-1')
+    expect(nav).toHaveClass('overflow-x-auto')
+    fireEvent.click(screen.getByRole('button', { name: 'Expandir menú del paciente' }))
+    expect(screen.getByRole('link', { name: 'Mi odontograma' })).toHaveClass('whitespace-normal')
+  })
+
   it('uses a distinct page title for each patient section', async () => {
     fetchMock.mockImplementation((path: string) => Promise.resolve(response(path.endsWith('/perfil')
       ? { id: 7, nombre: 'Ana', apellido: 'Nieto', dni: '44239570', email: 'ana@example.com' }
