@@ -52,7 +52,7 @@ const STAFF_TOUR_STEPS: TourStep[] = [
   {
     id: 'chatbot-widget',
     target: '[data-tour="chatbot-widget"]',
-    title: 'Asistente IA NovaDent',
+    title: 'Novi IA',
     description: 'Consultá dudas operativas o pedile ayuda rápida al asistente desde cualquier pantalla.',
     roles: ['ADMINISTRADOR', 'ODONTOLOGO', 'RECEPCIONISTA'],
   },
@@ -60,6 +60,7 @@ const STAFF_TOUR_STEPS: TourStep[] = [
 
 export const DashboardLayout: React.FC = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
   const location = useLocation()
   const { session } = useAuth()
   const isChatbotRoute = location.pathname.startsWith('/chatbot')
@@ -69,6 +70,8 @@ export const DashboardLayout: React.FC = () => {
       {/* Barra lateral de navegación */}
       <Sidebar
         isOpen={isSidebarOpen}
+        isCollapsed={isSidebarCollapsed}
+        onToggleCollapse={() => setIsSidebarCollapsed(prev => !prev)}
         onClose={() => setIsSidebarOpen(false)}
       />
 

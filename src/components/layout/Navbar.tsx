@@ -30,7 +30,7 @@ function resolveRouteMeta(pathname: string): RouteMeta {
   if (path.startsWith('/dra-ziegler') || path.startsWith('/dr-annie')) {
     return { title: 'Dra. Ziegler · Diagnóstico IA', subtitle: 'Análisis de imágenes y apoyo clínico' }
   }
-  if (path.startsWith('/chatbot')) return { title: 'Asistente IA', subtitle: 'Consultas rápidas y base de conocimiento' }
+  if (path.startsWith('/chatbot')) return { title: 'Novi IA', subtitle: 'Consultas rápidas y base de conocimiento' }
   if (path.startsWith('/personal')) return { title: 'Personal y Directorio', subtitle: 'Equipo auxiliar y contactos internos' }
   if (path.startsWith('/odontologos')) return { title: 'Odontólogos', subtitle: 'Plantel profesional y especialidades' }
   if (path.startsWith('/usuarios')) return { title: 'Gestión de usuarios', subtitle: 'Cuentas, roles y permisos' }

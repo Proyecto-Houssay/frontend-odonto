@@ -9,6 +9,9 @@ import {
   type AgendaAsistente,
   type ReservaChatbotResponse,
 } from '../components/chatbot/ChatbotAgendaCard'
+import { NoviTooth } from '../components/chatbot/NoviTooth'
+import { VoiceMessage } from '../components/chatbot/VoiceMessage'
+import { VisualGuide, topicFor, type VisualTopic } from '../components/chatbot/VisualGuide'
 import { ChatMarkdown, cleanCitationSnippet } from '../components/chatbot/ChatMarkdown'
 
 type Citation = { id: string; documento: string; version: string; fragmento: string }
@@ -68,15 +71,20 @@ type Message = {
   text: string
   citations?: Citation[]
   actions?: ChatAction[]
+  visual?: VisualTopic
+  showVisual?: boolean
   noEvidence?: boolean
   agenda?: AgendaAsistente
 }
 
 const NO_EVIDENCE = 'No tengo información suficiente'
-const LOCAL_GREETING_RESPONSE = '¡Hola! Soy el asistente de NovaDent. Puedo ayudarte a consultar los doctores disponibles, ver horarios libres y sacar un turno, consultar tu próximo turno registrado o abrir tu odontograma. No brindo diagnósticos ni invento precios.'
+const LOCAL_GREETING_RESPONSE = '¡Hola! Soy el asistente de NovaDent, **Novi IA**. Puedo explicar cómo cuidar tus dientes, consultar turnos y mostrar los pasos del portal con imágenes. También puedes grabar una pregunta de voz. No reemplazo una consulta odontológica.'
 const SCHEDULE_FALLBACK_RESPONSE = 'Ahora no puedo confirmar los horarios ni la disponibilidad porque no hay una fuente vigente aprobada. Consultá tus turnos registrados o comunicate con recepción.'
 
 const ACTIONS: Record<string, ChatAction> = {
+  '/mis-reportes': { to: '/mis-reportes', label: 'Mis reportes' },
+  '/mi-cuenta': { to: '/mi-cuenta', label: 'Mi Cuenta y Mensajes' },
+  '/mis-datos': { to: '/mis-datos', label: 'Mis datos' },
   '/mis-turnos': { to: '/mis-turnos', label: 'Ver mis turnos' },
   '/mi-seguimiento': { to: '/mi-seguimiento', label: 'Mi seguimiento' },
   '/mi-odontograma': { to: '/mi-odontograma', label: 'Ver mi odontograma' },
@@ -97,13 +105,14 @@ export const SUGGESTIONS_BY_ROLE: Record<UserRole, readonly string[]> = {
   PACIENTE: [
     '¿Cuándo es mi próximo turno?',
     '¿Qué turnos tienen disponibles?',
-    '¿Qué doctores disponibles hay?',
-    'Quiero sacar un turno con un odontólogo',
+    'Muéstrame una imagen del cepillado',
+    '¿Cómo uso el hilo dental?',
+    '¿Cómo envío un reporte?',
+    '¿Cómo solicito un turno?',
     '¿Cuánto sale una limpieza dental?',
     'Me duele la muela de juicio',
     '¿Qué obras sociales atienden?',
-    '¿Qué horarios tienen disponibles?',
-    'Hola, ¿en qué me podés ayudar?',
+    '¿Qué doctores disponibles hay?',
   ],
   ODONTOLOGO: [
     '¿Qué turnos de pacientes tengo agendados?',
@@ -137,12 +146,12 @@ const ROLE_HEADER_CONFIG: Record<
   { eyebrow: string; title: string; subtitle: string; emptyPrompt: string }
 > = {
   PACIENTE: {
-    eyebrow: 'Asistente Novadent',
-    title: 'Consultas con fuentes',
+    eyebrow: 'NovaDent · Asistente dental',
+    title: 'Novi IA',
     subtitle:
-      'Consultá doctores disponibles, horarios libres y sacá tu turno al instante, o hacé preguntas con documentos aprobados. No brinda diagnósticos ni reemplaza una consulta profesional.',
+      'Guías de cuidado bucal y ayuda paso a paso con el portal. No sustituye la consulta odontológica.',
     emptyPrompt:
-      'Preguntá por los doctores disponibles, consultá qué turnos libres hay y sacá uno directamente desde acá, o revisá tu próximo turno registrado.',
+      'Hola, soy Novi IA. Puedes escribir, grabar un audio o pedirme una imagen. ¿Qué necesitas?',
   },
   ODONTOLOGO: {
     eyebrow: 'Copiloto Clínico Novadent',
@@ -216,6 +225,13 @@ function esSaludoLocal(text: string) {
     || clean.includes('en que me podes ayudar')
     || clean.includes('que podes hacer')
 }
+
+function esEmergenciaLocal(clean: string) {
+  return /\b(cuesta respirar|no puedo respirar|falta el aire|dificultad para respirar|no puedo tragar|cuesta tragar|hemorragia|sangrado abundante|no para de sangrar)\b/.test(clean)
+}
+
+const LOCAL_EMERGENCY_RESPONSE =
+  'Si te cuesta respirar, no podés tragar o tenés un sangrado que no frena, acudí a una guardia o llamá a emergencias ahora mismo. No esperes a tu próximo turno.'
 
 function notifyTurnoBooked() {
   window.dispatchEvent(new CustomEvent('novadent:turno-booked'))
@@ -458,6 +474,7 @@ export function ChatbotPage({ compact = false }: { compact?: boolean } = {}) {
 
     try {
       const response = await apiRequest<ChatResponse>('/chatbot/ask', {
+        signal: AbortSignal.timeout(14000),
         method: 'POST',
         token,
         body: { mensaje: text },
@@ -663,6 +680,7 @@ export function ChatbotPage({ compact = false }: { compact?: boolean } = {}) {
     // Consulta con motor de Inteligencia RAG del backend
     try {
       const response = await apiRequest<ChatResponse>('/chatbot/ask', {
+        signal: AbortSignal.timeout(14000),
         method: 'POST',
         token,
         body: { mensaje: text },
@@ -721,12 +739,23 @@ export function ChatbotPage({ compact = false }: { compact?: boolean } = {}) {
     }
   }
 
-  async function sendQuestion(rawText: string) {
+  async function sendQuestion(rawText: string, voice = false) {
     const text = rawText.trim()
     if (!text || loading || !session) return
 
-    setQuestion('')
+    if (!voice) setQuestion('')
     setMessages(current => [...current, { id: createMessageId(), role: 'user', text }])
+
+    const clean = limpiarTexto(text)
+    const visualRequest = /\b(imagen|imagenes|dibujo|ilustracion|visual|no entiendo|no entendi|con dibujos)\b/.test(clean)
+    const previous = messages.at(-1)
+    if (!isStaff && previous?.visual && /^(?:no (?:lo )?(?:entiendo|entendi) ?)?(?:(?:muestra|mostra|ensena|haz|hace|genera|crea)(?:me)? )?(?:una? |la |con )?(?:imagen|dibujo|ilustracion|imagenes|dibujos)?(?: por favor)?$/.test(clean) && visualRequest) {
+      setMessages(current => [...current, {
+        id: createMessageId(), role: 'assistant', text: 'Aquí tienes la guía visual, paso a paso.',
+        visual: previous.visual, showVisual: true, actions: previous.actions,
+      }])
+      return
+    }
 
     // Flujo para ODONTOLOGO (Copiloto Clínico)
     if (resolvedRole === 'ODONTOLOGO') {
@@ -762,6 +791,7 @@ export function ChatbotPage({ compact = false }: { compact?: boolean } = {}) {
           return
         }
         const response = await apiRequest<ChatResponse>('/chatbot/ask', {
+          signal: AbortSignal.timeout(14000),
           method: 'POST',
           token: session.token,
           body: { mensaje: text },
@@ -798,7 +828,16 @@ export function ChatbotPage({ compact = false }: { compact?: boolean } = {}) {
     }
 
     // Flujo por defecto para PACIENTE (mantiene 100% compatibilidad con tests existentes)
-    if (esSaludoLocal(text)) {
+    if (esEmergenciaLocal(clean)) {
+      setMessages(current => [...current, {
+        id: createMessageId(),
+        role: 'assistant',
+        text: LOCAL_EMERGENCY_RESPONSE,
+      }])
+      return
+    }
+
+    if (esSaludoLocal(text) && !/\b(respirar|tragar|sangr\w*|hinch\w*)\b/.test(clean)) {
       const greetingActions = isStaff
         ? [ACTIONS['/turnos'], ACTIONS['/odontologos']]
         : [ACTIONS['/mis-turnos'], ACTIONS['/mi-odontograma'], ACTIONS['/']]
@@ -813,9 +852,9 @@ export function ChatbotPage({ compact = false }: { compact?: boolean } = {}) {
 
     setLoading(true)
     try {
-      if (preguntaTurnoPropio(text) && !isStaff) {
+      if (preguntaTurnoPropio(text) && !isStaff && !/\b(como|donde|respirar|tragar|aire|sangr\w*|hinch\w*|inflam\w*|fiebre|duele|dolor|imagen)\b/.test(clean)) {
         try {
-          const turnos = await apiRequest<TurnoPropio[]>('/portal-paciente/turnos', { token: session.token })
+          const turnos = await apiRequest<TurnoPropio[]>('/portal-paciente/turnos', { token: session.token, signal: AbortSignal.timeout(14000) })
           setMessages(current => [...current, {
             id: createMessageId(), role: 'assistant', text: respuestaTurnos(turnos),
             actions: [ACTIONS['/mis-turnos']],
@@ -833,9 +872,10 @@ export function ChatbotPage({ compact = false }: { compact?: boolean } = {}) {
         }
       } else {
         const response = await apiRequest<ChatResponse>('/chatbot/ask', {
+          signal: AbortSignal.timeout(14000),
           method: 'POST',
           token: session.token,
-          body: { mensaje: text },
+          body: voice ? { mensaje: text, soloLocal: true } : { mensaje: text },
         })
         const providerFailed = response.intencion === 'error'
         const isSchedule = preguntaHorarioODisponibilidad(text) || response.intencion === 'turno'
@@ -849,7 +889,7 @@ export function ChatbotPage({ compact = false }: { compact?: boolean } = {}) {
           ? (isSchedule ? [defaultScheduleAction] : [defaultScheduleAction, ACTIONS['/mi-odontograma']])
           : (accionesDesde(response.accionesSugeridas).length > 0
               ? accionesDesde(response.accionesSugeridas)
-              : (isSchedule ? [ACTIONS['/mis-turnos']] : []))
+              : (isSchedule && response.intencion !== 'emergencias' ? [ACTIONS['/mis-turnos']] : []))
         if (!providerFailed && response.agenda?.turnoConfirmado) {
           notifyTurnoBooked()
         }
@@ -857,6 +897,8 @@ export function ChatbotPage({ compact = false }: { compact?: boolean } = {}) {
           id: createMessageId(),
           role: 'assistant',
           text: answer,
+          visual: topicFor(response.intencion),
+          showVisual: visualRequest,
           citations: providerFailed ? [] : response.citas ?? [],
           actions,
           noEvidence: !providerFailed && !response.citas?.length && !response.agenda && answer.startsWith(NO_EVIDENCE),
@@ -864,6 +906,13 @@ export function ChatbotPage({ compact = false }: { compact?: boolean } = {}) {
         }])
       }
     } catch {
+      if (/\b(reserv\w*|asign\w*|agend\w*|confirm\w*|sacar|sacame)\b/.test(clean)) {
+        setMessages(current => [...current, {
+          id: createMessageId(), role: 'assistant', actions: [ACTIONS['/mis-turnos']],
+          text: 'No pude verificar el resultado. Revisa Mis turnos antes de volver a reservar.',
+        }])
+        return
+      }
       const ownTurnQuestion = preguntaTurnoPropio(text)
       const isSchedule = preguntaHorarioODisponibilidad(text)
       setMessages(current => [...current, {
@@ -922,14 +971,14 @@ export function ChatbotPage({ compact = false }: { compact?: boolean } = {}) {
 
   return (
     <div className={`mx-auto flex w-full max-w-4xl flex-col ${compact ? 'gap-2.5' : 'gap-4'}`}>
-      {!compact && (
+      {!compact && isStaff && (
         <header className="flex flex-col gap-2 rounded-2xl border border-slate-200/80 bg-white/85 px-5 py-4 shadow-sm backdrop-blur-xl sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-xs">
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                <NoviTooth size={25} />
               </span>
-              <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">{headerConfig.eyebrow}</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">Novi IA · {headerConfig.eyebrow}</p>
             </div>
             <h1 className="text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">{headerConfig.title}</h1>
             <p className="max-w-3xl text-[14px] leading-relaxed text-slate-600">
@@ -974,7 +1023,7 @@ export function ChatbotPage({ compact = false }: { compact?: boolean } = {}) {
           <div className={`space-y-3.5 rounded-2xl border border-blue-100/90 bg-blue-50/70 ${compact ? 'p-3.5' : 'p-5'}`}>
             <div className="flex items-start gap-3">
               <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-xs">
-                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                <NoviTooth size={25} />
               </span>
               <p className="text-[14.5px] leading-[1.65] text-slate-800">{headerConfig.emptyPrompt}</p>
             </div>
@@ -1010,9 +1059,9 @@ export function ChatbotPage({ compact = false }: { compact?: boolean } = {}) {
                 <div className="mb-2.5 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-2xs">
-                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      <NoviTooth size={25} />
                     </span>
-                    <span className="text-xs font-semibold tracking-tight text-slate-700">Asistente NovaDent</span>
+                    <span className="text-xs font-semibold tracking-tight text-slate-700">Novi IA</span>
                   </div>
                   <button
                     type="button"
@@ -1035,6 +1084,7 @@ export function ChatbotPage({ compact = false }: { compact?: boolean } = {}) {
                 </div>
 
                 <ChatMarkdown content={message.text} compact={compact} />
+                {message.visual && session && <VisualGuide topic={message.visual} open={!!message.showVisual} token={session.token} />}
               </>
             )}
 
@@ -1105,7 +1155,7 @@ export function ChatbotPage({ compact = false }: { compact?: boolean } = {}) {
             className="flex max-w-xs items-center gap-3 rounded-2xl rounded-tl-md border border-blue-100/90 bg-blue-50/90 px-4 py-3 text-slate-700 shadow-2xs"
           >
             <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-white">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <NoviTooth size={25} />
             </span>
             <div className="flex items-center gap-2">
               <span className="text-[14px] font-medium text-slate-700">Pensando</span>
@@ -1132,7 +1182,7 @@ export function ChatbotPage({ compact = false }: { compact?: boolean } = {}) {
           value={question}
           onChange={event => setQuestion(event.target.value)}
           onKeyDown={handleComposerKeyDown}
-          placeholder="Escribí tu consulta sobre la clínica, turnos o cualquier tema…"
+          placeholder="Escribe tu pregunta…"
           disabled={loading}
           className="max-h-32 min-h-[40px] min-w-0 flex-1 resize-none border-0 bg-transparent py-2 text-[15px] leading-6 text-slate-900 placeholder:text-slate-400 outline-none disabled:opacity-60"
         />
@@ -1146,6 +1196,8 @@ export function ChatbotPage({ compact = false }: { compact?: boolean } = {}) {
           <SendHorizontal className="h-4 w-4" aria-hidden="true" />
         </button>
       </form>
+
+      {!isStaff && <VoiceMessage disabled={loading} onSend={value => void sendQuestion(value, true)} />}
 
       {!compact && resolvedRole === 'ADMINISTRADOR' && (
         <>

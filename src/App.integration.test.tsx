@@ -172,8 +172,8 @@ describe('frontend backed by the local API', () => {
     fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'demo-password' } })
     fireEvent.click(screen.getByRole('button', { name: 'Ingresar' }))
 
-    expect(await screen.findByRole('heading', { name: 'Consultas con fuentes' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Asistente IA' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Novi IA' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Novi IA' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Informes (demo)' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Gestión de Usuarios' })).not.toBeInTheDocument()
 

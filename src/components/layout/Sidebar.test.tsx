@@ -18,7 +18,7 @@ describe('staff navigation', () => {
     expect(screen.getByRole('link', { name: 'Pacientes' })).not.toBeNull()
     expect(screen.getByRole('link', { name: 'Turnos' })).not.toBeNull()
     expect(screen.getByRole('link', { name: 'Check-in facial' })).not.toBeNull()
-    expect(screen.getByRole('link', { name: 'Asistente IA' })).not.toBeNull()
+    expect(screen.getByRole('link', { name: 'Novi IA' })).not.toBeNull()
     expect(screen.queryByRole('link', { name: 'Odontograma' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Seguimiento' })).toBeNull()
     expect(screen.queryByRole('link', { name: /Dra\. Ziegler/i })).toBeNull()

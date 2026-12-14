@@ -26,6 +26,84 @@ describe('ChatbotPage', () => {
   })
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks() })
 
+  it('shows emergency assistance immediately, even inside an appointment question with a sleeping backend', async () => {
+    render(<MemoryRouter><ChatbotPage /></MemoryRouter>)
+    fireEvent.change(screen.getByLabelText('Tu pregunta'), { target: { value: 'Tengo mi turno mañana pero me cuesta respirar' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    expect(await screen.findByText(/emergencias ahora/i)).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(screen.queryByRole('link', { name: 'Ver mis turnos' })).toBeNull()
+  })
+
+  it('requests the optional illustration by topic alone and retains the local guide if unavailable', async () => {
+    fetchMock.mockResolvedValueOnce(response({ respuesta: 'Guía de hilo dental', intencion: 'hilo' }))
+      .mockResolvedValueOnce(response(null, 204))
+    render(<MemoryRouter><ChatbotPage compact /></MemoryRouter>)
+    fireEvent.change(screen.getByLabelText('Tu pregunta'), { target: { value: 'Imagen de hilo dental' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Crear imagen de los materiales/ }))
+    expect(await screen.findByText(/No hay una ilustración adicional/)).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /Hilo dental/ })).toBeInTheDocument()
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/chatbot/ilustraciones/hilo')
+    expect(fetchMock.mock.calls[1][1].body).toBeUndefined()
+  })
+
+  it('offers Novi IA voice controls and generates a visual follow-up without another request', async () => {
+    fetchMock.mockResolvedValue(response({ respuesta: 'Inclina el cepillo 45°.', intencion: 'cepillado' }))
+    render(<MemoryRouter><ChatbotPage compact /></MemoryRouter>)
+    expect(screen.getByRole('button', { name: 'Grabar audio' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Adjuntar audio')).toBeInTheDocument()
+    const ask = (value: string) => {
+      fireEvent.change(screen.getByLabelText('Tu pregunta'), { target: { value } })
+      fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    }
+    ask('¿Cómo me cepillo?')
+    expect(await screen.findByText(/Inclina el cepillo/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Ver imagen/i })).toBeInTheDocument()
+    ask('No entiendo, muéstrame una imagen')
+    expect(await screen.findByRole('img', { name: /cepill/i })).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledWith('/api/chatbot/ask', expect.objectContaining({ signal: expect.any(AbortSignal) }))
+  })
+
+  it('rejects oversized audio before analysis or booking', async () => {
+    render(<MemoryRouter><ChatbotPage /></MemoryRouter>)
+    fireEvent.change(screen.getByLabelText('Adjuntar audio'), {
+      target: { files: [new File([new Uint8Array(6 * 1024 * 1024)], 'audio.wav', { type: 'audio/wav' })] },
+    })
+    expect(await screen.findByRole('alert')).toHaveTextContent(/5 MB/)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('lets the patient correct the local transcript before any network request and sends text only', async () => {
+    const terminate = vi.fn()
+    vi.stubGlobal('Worker', class {
+      onmessage?: (event: { data: { text: string } }) => void
+      terminate = terminate
+      postMessage() { this.onmessage?.({ data: { text: 'quiero un turno' } }) }
+    })
+    vi.stubGlobal('OfflineAudioContext', class {
+      async decodeAudioData() { return { duration: 1, getChannelData: () => new Float32Array([0.4]) } }
+    })
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL() { return 'blob:preview' }
+      static revokeObjectURL() {}
+    })
+    const file = new File(['voice'], 'clip.wav', { type: 'audio/wav' })
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => new ArrayBuffer(20) })
+    fetchMock.mockResolvedValue(response({ respuesta: 'Respuesta por voz', intencion: 'odontograma' }))
+    render(<MemoryRouter><ChatbotPage /></MemoryRouter>)
+    fireEvent.change(screen.getByLabelText('Adjuntar audio'), { target: { files: [file] } })
+    const transcript = await screen.findByLabelText('Transcripción del audio')
+    expect(transcript).toHaveValue('quiero un turno')
+    expect(fetchMock).not.toHaveBeenCalled()
+    fireEvent.change(transcript, { target: { value: 'me duele una muela' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar transcripción' }))
+    expect(await screen.findByText('Respuesta por voz')).toBeInTheDocument()
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ mensaje: 'me duele una muela', soloLocal: true })
+    expect(terminate).toHaveBeenCalled()
+  })
+
   it('replies locally to greetings like "hola" with useful guidance and actions without failing when AI/RAG is unavailable', async () => {
     fetchMock.mockRejectedValue(new Error('backend down'))
     render(<MemoryRouter><ChatbotPage /></MemoryRouter>)

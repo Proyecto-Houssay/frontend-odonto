@@ -13,7 +13,6 @@ import {
   Image as ImageIcon,
   LogOut,
   Menu,
-  MessageCircle,
   MoonStar,
   ShieldCheck,
   Stethoscope,
@@ -25,6 +24,7 @@ import {
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { ApiError, apiRequest } from '../lib/api'
 import { NovadentBrand } from '../components/brand/NovadentBrand'
+import { NoviTooth } from '../components/chatbot/NoviTooth'
 import { ChatbotFloatingWidget } from '../components/chatbot/ChatbotFloatingWidget'
 import { RoleAwareTour, type TourStep } from '../components/onboarding/RoleAwareTour'
 import { FaceCheckin } from '../components/FaceCheckin'
@@ -116,7 +116,7 @@ const PATIENT_TOUR_STEPS: TourStep[] = [
   {
     id: 'chatbot-widget',
     target: '[data-tour="chatbot-widget"]',
-    title: 'Asistente IA',
+    title: 'Novi IA',
     description: 'Preguntame por turnos, obras sociales o cualquier duda sobre tu atención.',
     roles: ['PACIENTE'],
   },
@@ -142,7 +142,7 @@ const PATIENT_LINKS = [
   { label: 'Mis reportes', to: '/mis-reportes', icon: ClipboardList },
   { label: 'Mis datos', to: '/mis-datos', icon: UserRound },
   { label: 'Mi Cuenta y Mensajes', to: '/mi-cuenta', icon: UserRound },
-  { label: 'Asistente IA', to: '/chatbot', icon: MessageCircle },
+  { label: 'Novi IA', to: '/chatbot', icon: NoviTooth },
 ] as const
 
 const phoneQuery = '(max-width: 639px)'
@@ -210,7 +210,7 @@ const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = {
   '/mis-reportes': { title: 'Tus reportes', subtitle: 'Bandeja de autoevaluaciones enviadas, evidencia fotográfica y dictamen profesional.' },
   '/mis-datos': { title: 'Tus datos', subtitle: 'Revisá tus datos de contacto.' },
   '/mi-cuenta': { title: 'Mi Cuenta y Mensajes', subtitle: 'Gestioná tu perfil, foto y buzón de mensajes internos.' },
-  '/chatbot': { title: 'Asistente IA', subtitle: 'Consultá información general de NovaDent.' },
+  '/chatbot': { title: 'Novi IA', subtitle: 'Guías de cuidado y ayuda con el portal.' },
 }
 
 function dateLabel(date: string) {
@@ -327,7 +327,7 @@ export function getTurnoStatusUi(estado?: string) {
       badgeClass: 'bg-red-600 text-white border border-red-700 font-bold shadow-xs',
       cardAccentClass: 'border-l-4 border-l-red-500 bg-red-50/40 border-red-200',
       badgeStyle: { backgroundColor: '#dc2626', color: '#ffffff', borderColor: '#b91c1c' },
-      statusHelper: 'Turno cancelado o rechazado · Podés reprogramar desde recepción o Asistente IA.',
+      statusHelper: 'Turno cancelado o rechazado · Podés reprogramar desde recepción o Novi IA.',
     }
   }
   return {
@@ -1436,7 +1436,7 @@ function PatientSession({ token, onLogout }: PortalProps) {
                             to="/chatbot"
                             className="inline-flex items-center gap-1.5 rounded-xl border border-blue-300 bg-white px-3.5 py-2 text-xs font-bold text-blue-900 hover:bg-blue-50"
                           >
-                            <MessageCircle size={15} /> Consultar horarios por IA
+                            <NoviTooth size={21} /> Consultar horarios con Novi IA
                           </Link>
                         </div>
                       </div>
