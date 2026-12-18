@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bell, CalendarClock, Check, CheckCheck, LoaderCircle, Video, X } from 'lucide-react'
+import { useAuth } from '../../auth/useAuth'
+import { apiRequest } from '../../lib/api'
 
 type Turno = { id: number; fecha: string; hora: string; estado?: string; odontologo?: { nombre?: string; apellido?: string } }
 type Telecita = { turnoId: number; fecha: string; hora: string; estadoTurno?: string; odontologoNombre?: string }
@@ -21,6 +23,7 @@ function leidos() {
 }
 
 export function NotificationCenter() {
+  const { session } = useAuth()
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -28,29 +31,26 @@ export function NotificationCenter() {
   const [avisos, setAvisos] = useState<Aviso[]>([])
   const containerRef = useRef<HTMLDivElement>(null)
 
-  const cargar = useCallback(async () => {
+  const cargar = useCallback(async (signal?: AbortSignal) => {
+    if (!session?.token) {
+      setLoading(false)
+      setAvisos([])
+      return
+    }
     setLoading(true)
     setError('')
     const ahora = new Date()
     const hasta = new Date(ahora.getTime() + 2 * DIA)
-    const headers: HeadersInit = { Accept: 'application/json' }
-    try {
-      const saved = JSON.parse(sessionStorage.getItem('novadent.auth.session') || '{}') as { token?: string }
-      if (saved.token) headers.Authorization = `Bearer ${saved.token.replace(/^Bearer\s+/i, '')}`
-    } catch {
-      /* sesión no disponible */
-    }
     const [turnos, virtuales] = await Promise.allSettled([
-      fetch('/api/turnos', { headers }),
-      fetch(`/api/teletriaje/citas/agenda?desde=${key(ahora)}&hasta=${key(hasta)}`, { headers }),
+      apiRequest<Turno[]>('/turnos', { token: session.token, signal }),
+      apiRequest<Telecita[]>(`/teletriaje/citas/agenda?desde=${key(ahora)}&hasta=${key(hasta)}`, { token: session.token, signal }),
     ])
+    if (signal?.aborted) return
     try {
-      const comunes = turnos.status === 'fulfilled' && turnos.value.ok ? (await turnos.value.json()) as Turno[] : []
-      const tele = virtuales.status === 'fulfilled' && virtuales.value.ok ? (await virtuales.value.json()) as Telecita[] : []
-      if (turnos.status !== 'fulfilled' || !turnos.value.ok) {
-        if (virtuales.status !== 'fulfilled' || !virtuales.value.ok) {
-          throw new Error('No se pudo consultar la agenda. Iniciá sesión e intentá de nuevo.')
-        }
+      const comunes = turnos.status === 'fulfilled' && Array.isArray(turnos.value) ? turnos.value : []
+      const tele = virtuales.status === 'fulfilled' && Array.isArray(virtuales.value) ? virtuales.value : []
+      if (turnos.status !== 'fulfilled' && virtuales.status !== 'fulfilled') {
+        throw new Error('No se pudo consultar la agenda. Iniciá sesión e intentá de nuevo.')
       }
       const idsTele = new Set(tele.map(item => item.turnoId))
       const candidatos = [
@@ -87,14 +87,18 @@ export function NotificationCenter() {
       setError(cause instanceof Error ? cause.message : 'No se pudo consultar la agenda.')
       setAvisos([])
     } finally {
-      setLoading(false)
+      if (!signal?.aborted) setLoading(false)
     }
-  }, [])
+  }, [session?.token])
 
   useEffect(() => {
-    void cargar()
-    const timer = window.setInterval(() => void cargar(), 5 * 60 * 1000)
-    return () => window.clearInterval(timer)
+    const controller = new AbortController()
+    void cargar(controller.signal)
+    const timer = window.setInterval(() => void cargar(controller.signal), 5 * 60 * 1000)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+    }
   }, [cargar])
 
   useEffect(() => {
@@ -227,13 +231,15 @@ export function NotificationCenter() {
                         </p>
                         <p className="mt-0.5 text-xs text-slate-500">Profesional: {aviso.profesional}</p>
                         <div className="mt-3 flex items-center justify-between">
-                          <Link
-                            to="/turnos"
-                            onClick={() => setOpen(false)}
-                            className="text-xs font-bold text-blue-700 transition-colors hover:underline"
-                          >
-                            Ver agenda →
-                          </Link>
+                          {(session?.role === 'ODONTOLOGO' || session?.role === 'RECEPCIONISTA') && (
+                            <Link
+                              to="/turnos"
+                              onClick={() => setOpen(false)}
+                              className="text-xs font-bold text-blue-700 transition-colors hover:underline"
+                            >
+                              Ver agenda →
+                            </Link>
+                          )}
                           {unread && (
                             <button
                               type="button"

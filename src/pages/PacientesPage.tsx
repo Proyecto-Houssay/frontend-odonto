@@ -222,7 +222,9 @@ export const PacientesPage = () => {
                     <td className="px-4 py-3"><div className="flex items-center gap-2">
                       <button type="button" aria-label={`Editar ${patient.nombre} ${patient.apellido}`} onClick={() => startEdit(patient)} className="rounded-lg p-2 text-blue-700 hover:bg-blue-50"><Pencil aria-hidden="true" className="h-4 w-4" /></button>
                       <button type="button" aria-label={`Eliminar ${patient.nombre} ${patient.apellido}`} onClick={() => void deletePatient(patient)} className="rounded-lg p-2 text-red-700 hover:bg-red-50"><Trash2 aria-hidden="true" className="h-4 w-4" /></button>
-                      <Link to={`/pacientes/${patient.id}/odontograma`} aria-label={`Abrir odontograma de ${patient.nombre} ${patient.apellido}`} className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-blue-700 hover:bg-blue-50"><ClipboardList aria-hidden="true" className="h-4 w-4" /><span>Odontograma</span></Link>
+                      {session?.role === 'ODONTOLOGO' && (
+                        <Link to={`/pacientes/${patient.id}/odontograma`} aria-label={`Abrir odontograma de ${patient.nombre} ${patient.apellido}`} className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-blue-700 hover:bg-blue-50"><ClipboardList aria-hidden="true" className="h-4 w-4" /><span>Odontograma</span></Link>
+                      )}
                     </div></td>
                   </tr>
                 ))}

@@ -98,7 +98,7 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
       return 'RECEPCIONISTA'
     }
   })
-  const [pacienteIdActivo] = useState<string>('1')
+  const [pacienteIdActivo, setPacienteIdActivo] = useState<string>('1')
 
   useEffect(() => {
     if (sessionToken && !initialToken) setToken(sessionToken)
@@ -126,7 +126,10 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
   const [observacionesValidacion, setObservacionesValidacion] = useState<string>('')
 
   const [solicitudParaReservar, setSolicitudParaReservar] = useState<Solicitud | null>(null)
-  const [odontologoIdReserva, setOdontologoIdReserva] = useState<string>('1')
+  const [odontologoIdReserva, setOdontologoIdReserva] = useState<string>('')
+  const [listaOdontologos, setListaOdontologos] = useState<Array<{ id: number; nombre: string; apellido: string }>>([])
+  const [horariosDisponibles, setHorariosDisponibles] = useState<string[]>([])
+  const [cargandoHorarios, setCargandoHorarios] = useState<boolean>(false)
   const [fechaReserva, setFechaReserva] = useState<string>('')
   const [horaReserva, setHoraReserva] = useState<string>('10:00')
   const [motivoReserva, setMotivoReserva] = useState<string>('')
@@ -149,7 +152,7 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
 
   useEffect(() => {
     let isMounted = true
-    const cargarPacientes = async () => {
+    const cargarCatalogos = async () => {
       try {
         let activeToken = token.trim()
         if (!activeToken && auth?.session?.token) {
@@ -157,9 +160,24 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
         }
         const headers: Record<string, string> = { Accept: 'application/json' }
         if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`
-        const res = await fetch('/api/pacientes', { headers })
-        if (res.ok) {
-          const data = await res.json()
+
+        if (rol === 'PACIENTE') {
+          const resPerfil = await fetch('/api/portal-paciente/perfil', { headers })
+          if (resPerfil.ok && isMounted) {
+            const perfil = await resPerfil.json()
+            if (perfil?.id) {
+              setPacienteIdActivo(String(perfil.id))
+            }
+          }
+          return
+        }
+
+        const [resPac, resOdont] = await Promise.all([
+          fetch('/api/pacientes', { headers }),
+          fetch('/api/odontologos', { headers }),
+        ])
+        if (resPac.ok) {
+          const data = await resPac.json()
           if (isMounted && Array.isArray(data)) {
             setListaPacientes(data)
             if (data.length > 0 && !nuevaSolPacienteId) {
@@ -167,11 +185,58 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
             }
           }
         }
+        if (resOdont.ok) {
+          const dataOdont = await resOdont.json()
+          if (isMounted && Array.isArray(dataOdont)) {
+            setListaOdontologos(dataOdont)
+            if (dataOdont.length > 0) {
+              setOdontologoIdReserva((prev) => prev || String(dataOdont[0].id))
+            }
+          }
+        }
       } catch { /* ignorar */ }
     }
-    cargarPacientes()
+    cargarCatalogos()
     return () => { isMounted = false }
-  }, [token, auth?.session?.token, nuevaSolPacienteId])
+  }, [token, auth?.session?.token, rol, nuevaSolPacienteId])
+
+  useEffect(() => {
+    if (!solicitudParaReservar || !fechaReserva || !odontologoIdReserva) return
+    let isMounted = true
+    const cargarDisponibilidad = async () => {
+      setCargandoHorarios(true)
+      try {
+        let activeToken = token.trim()
+        if (!activeToken && auth?.session?.token) {
+          activeToken = auth.session.token.replace(/^Bearer\s+/i, '')
+        }
+        const headers: Record<string, string> = { Accept: 'application/json' }
+        if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`
+        const res = await fetch(
+          `/api/turnos/disponibilidad/fecha/${fechaReserva}?odontologoId=${encodeURIComponent(odontologoIdReserva)}`,
+          { headers }
+        )
+        if (res.ok && isMounted) {
+          const data = await res.json()
+          const slots = Array.isArray(data?.horariosDisponibles) ? data.horariosDisponibles : []
+          setHorariosDisponibles(slots)
+          setHoraReserva((prev) => (slots.includes(prev) ? prev : (slots[0] || '')))
+        } else if (isMounted) {
+          setHorariosDisponibles([])
+          setHoraReserva('')
+        }
+      } catch {
+        if (isMounted) {
+          setHorariosDisponibles([])
+          setHoraReserva('')
+        }
+      } finally {
+        if (isMounted) setCargandoHorarios(false)
+      }
+    }
+    cargarDisponibilidad()
+    return () => { isMounted = false }
+  }, [solicitudParaReservar, fechaReserva, odontologoIdReserva, token, auth?.session?.token])
 
   const cargarDatos = useCallback(async () => {
     setLoading(true)
@@ -211,12 +276,19 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
         if (resSol.ok) {
           const dataSol = await resSol.json()
           setSolicitudes(Array.isArray(dataSol) ? dataSol : [])
+        } else {
+          setErrorStatus(resSol.status)
+          setErrorMessage(`Error HTTP ${resSol.status} al cargar tus solicitudes de teletriaje.`)
+          setSolicitudes([])
         }
 
         const resCitas = await fetch(`/api/teletriaje/citas/paciente/${idPac}`, { headers })
         if (resCitas.ok) {
           const dataCitas = await resCitas.json()
           setCitas(Array.isArray(dataCitas) ? dataCitas : [])
+        } else if (resCitas.status !== 401 && resCitas.status !== 403) {
+          setErrorStatus(resCitas.status)
+          setErrorMessage(`Error HTTP ${resCitas.status} al cargar tus citas de teletriaje.`)
         }
       } else {
         const resSol = await fetch('/api/teletriaje/solicitudes', { headers })
@@ -237,6 +309,10 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
         if (resSol.ok) {
           const dataSol = await resSol.json()
           setSolicitudes(Array.isArray(dataSol) ? dataSol : [])
+        } else {
+          setErrorStatus(resSol.status)
+          setErrorMessage(`Error HTTP ${resSol.status} al cargar la cola de teletriaje.`)
+          setSolicitudes([])
         }
       }
     } catch (err: unknown) {
@@ -765,7 +841,9 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
                               type="button"
                               onClick={() => {
                                 setSolicitudParaReservar(sol)
-                                setFechaReserva(new Date().toISOString().split('T')[0])
+                                const now = new Date()
+                                const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+                                setFechaReserva(localDate)
                                 setReservaConflictError(null)
                               }}
                               className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold transition-colors shadow-xs"
@@ -874,17 +952,22 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="odontologoSelect" className="block text-xs font-semibold text-slate-700 mb-1">
-                    ID Odontólogo:
+                    Odontólogo:
                   </label>
-                  <input
+                  <select
                     id="odontologoSelect"
-                    type="number"
-                    min="1"
                     value={odontologoIdReserva}
                     onChange={(e) => setOdontologoIdReserva(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800"
                     required
-                  />
+                  >
+                    <option value="">Seleccioná un odontólogo</option>
+                    {listaOdontologos.map((o) => (
+                      <option key={o.id} value={String(o.id)}>
+                        Dr./Dra. {o.nombre} {o.apellido}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div>
@@ -909,14 +992,17 @@ export const TeletriajePage: React.FC<TeletriajePageProps> = ({ initialRole, ini
                     id="horaReservaInput"
                     value={horaReserva}
                     onChange={(e) => setHoraReserva(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800 font-mono"
+                    disabled={cargandoHorarios}
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800 font-mono disabled:opacity-60"
                   >
-                    <option value="09:00">09:00</option>
-                    <option value="10:00">10:00</option>
-                    <option value="11:00">11:00</option>
-                    <option value="14:00">14:00</option>
-                    <option value="15:00">15:00</option>
-                    <option value="16:00">16:00</option>
+                    {(horariosDisponibles.length > 0
+                      ? horariosDisponibles
+                      : ['09:00', '10:00', '11:00', '14:00', '15:00', '16:00']
+                    ).map((slot) => (
+                      <option key={slot} value={slot}>
+                        {slot}
+                      </option>
+                    ))}
                   </select>
                 </div>
 

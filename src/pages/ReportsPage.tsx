@@ -20,8 +20,8 @@ export function ReportsPage() {
   const token = session?.token
   const canManageInventory = role === 'ADMINISTRADOR'
   const canRecordFinance = role === 'ADMINISTRADOR'
-  const canViewCobros = role === 'ADMINISTRADOR' || role === 'RECEPCIONISTA'
-  const canViewAnnual = role === 'ADMINISTRADOR' || role === 'RECEPCIONISTA'
+  const canViewCobros = role === 'ADMINISTRADOR'
+  const canViewAnnual = role === 'ADMINISTRADOR'
   const request = <T,>(path: string, options: { method?: string; body?: unknown } = {}) => {
     if (!token) throw new ApiError('Iniciá sesión para consultar los informes.', 401)
     return apiRequest<T>(path, { ...options, token })
@@ -157,7 +157,7 @@ export function ReportsPage() {
       </section>
 
       <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div><h2 className="text-xl font-bold text-slate-900">Turnos y atenciones</h2><p className="text-sm text-slate-600">Las atenciones cuentan solo los turnos con estado COMPLETADO.</p></div>
+        <div><h2 className="text-xl font-bold text-slate-900">Turnos y atenciones</h2><p className="text-sm text-slate-600">Las atenciones cuentan solo los turnos con estado ATENDIDO.</p></div>
         <form onSubmit={loadReports} className="flex flex-wrap items-end gap-3">
           <label className="grid gap-1 text-sm">Desde<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2" /></label>
           <label className="grid gap-1 text-sm">Hasta<input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2" /></label>

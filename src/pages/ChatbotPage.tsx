@@ -44,7 +44,11 @@ type ReporteSeguimiento = {
 type SolicitudTeletriaje = {
   id: number
   motivo?: string
+  motivoConsulta?: string
   prioridad?: string
+  prioridadEfectiva?: string
+  prioridadValidada?: string
+  prioridadSugerida?: string
   estado?: string
 }
 type UsuarioResumen = {
@@ -664,7 +668,11 @@ export function ChatbotPage({ compact = false }: { compact?: boolean } = {}) {
       try {
         const solicitudes = await apiRequest<SolicitudTeletriaje[]>('/teletriaje/solicitudes', { token })
         const lista = Array.isArray(solicitudes) ? solicitudes : []
-        const urgentes = lista.filter(s => s.prioridad === 'ALTA' || s.prioridad === 'CRITICA' || /urgente|alarma/i.test(s.motivo || ''))
+        const urgentes = lista.filter(s => {
+          const prio = (s.prioridadEfectiva || s.prioridadValidada || s.prioridadSugerida || s.prioridad || '').toUpperCase()
+          const motivoText = s.motivoConsulta || s.motivo || ''
+          return prio === 'ROJO' || prio === 'AMARILLO' || /urgente|alarma/i.test(motivoText)
+        })
         return {
           text: `En la cola de teletriaje hay ${lista.length} solicitud(es) registrada(s)${urgentes.length > 0 ? ` (${urgentes.length} con prioridad alta o signos de alarma)` : ''}. Podés revisar y derivar los casos desde el módulo de teletriaje.`,
           actions: [ACTIONS['/teletriaje'], ACTIONS['/turnos']],

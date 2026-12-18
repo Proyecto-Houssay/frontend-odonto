@@ -413,7 +413,9 @@ function PatientSession({ token, onLogout }: PortalProps) {
             }
           }
         })
-        .catch(() => undefined)
+        .catch(() => {
+          setBookingFormError('No se pudo cargar la lista de odontólogos disponibles.')
+        })
     }
   }, [bookingDoctors.length, bookingDoctorId, loading, perfil, showBooking, token])
 

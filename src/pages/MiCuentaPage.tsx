@@ -2,6 +2,7 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ChangeEvent,
   type FormEvent,
@@ -75,6 +76,7 @@ export const MiCuentaPage: React.FC = () => {
   const [nombreMostrar, setNombreMostrar] = useState('')
   const [selectedPhotoDataUrl, setSelectedPhotoDataUrl] = useState<string | null>(null)
   const [selectedPhotoName, setSelectedPhotoName] = useState('')
+  const photoInputRef = useRef<HTMLInputElement>(null)
 
   const [mensajes, setMensajes] = useState<MensajeUsuarioDto[]>([])
   const [filtroMensajes, setFiltroMensajes] = useState<'TODOS' | 'NO_LEIDOS' | 'LEIDOS'>('TODOS')
@@ -215,6 +217,9 @@ export const MiCuentaPage: React.FC = () => {
       setPerfil(updated)
       setSelectedPhotoDataUrl(null)
       setSelectedPhotoName('')
+      if (photoInputRef.current) {
+        photoInputRef.current.value = ''
+      }
       setNotice('Foto de perfil actualizada correctamente.')
     } catch (failure) {
       setError(
@@ -498,6 +503,7 @@ export const MiCuentaPage: React.FC = () => {
                 Foto de perfil (PNG o JPEG, máx. 1 MB)
               </label>
               <input
+                ref={photoInputRef}
                 id="foto-perfil-input"
                 type="file"
                 accept="image/png,image/jpeg"

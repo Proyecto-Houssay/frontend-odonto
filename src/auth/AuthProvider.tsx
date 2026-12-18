@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { apiRequest } from '../lib/api'
+import { apiRequest, setUnauthorizedHandler } from '../lib/api'
 import { AUTH_SESSION_KEY, AuthContext, type AppRole, type AuthSession } from './context'
-import { roleFromToken } from './role'
+import { normalizeRole, roleFromToken, subjectFromToken } from './role'
 
 type LoginResponse = {
   token: string
@@ -10,19 +10,18 @@ type LoginResponse = {
   role: AppRole
 }
 
-const appRoles: AppRole[] = ['ADMINISTRADOR', 'ODONTOLOGO', 'RECEPCIONISTA', 'PACIENTE']
-
 function readStoredSession(): AuthSession | null {
   try {
     const raw = sessionStorage.getItem(AUTH_SESSION_KEY)
     if (!raw) return null
     const stored = JSON.parse(raw) as AuthSession
-    if (!stored.token || !stored.username || !appRoles.includes(stored.role)
+    const normalizedRole = normalizeRole(stored.role) ?? (stored.token ? roleFromToken(stored.token) : null)
+    if (!stored.token || !stored.username || !normalizedRole
       || !Number.isFinite(stored.expiresAt) || stored.expiresAt <= Date.now()) {
       sessionStorage.removeItem(AUTH_SESSION_KEY)
       return null
     }
-    return stored
+    return { ...stored, role: normalizedRole }
   } catch {
     sessionStorage.removeItem(AUTH_SESSION_KEY)
     return null
@@ -37,20 +36,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(null)
   }, [])
 
+  useEffect(() => {
+    setUnauthorizedHandler(logout)
+    return () => setUnauthorizedHandler(null)
+  }, [logout])
+
   const login = useCallback(async (usernameOrEmail: string, password: string): Promise<AppRole> => {
     const response = await apiRequest<LoginResponse>('/auth/login', {
       method: 'POST',
       body: { usernameOrEmail, password },
     })
-    const role = response.role || roleFromToken(response.token)
-    if (!response.token || !role || !appRoles.includes(role)
+    const role = normalizeRole(response.role) ?? roleFromToken(response.token)
+    if (!response.token || !role
       || !Number.isFinite(response.expiresIn) || response.expiresIn <= 0) {
       throw new Error('El backend respondió sin un token de sesión válido.')
     }
+    const username = subjectFromToken(response.token) ?? usernameOrEmail.trim()
     setSession({
       token: response.token,
       tokenType: response.tokenType || 'Bearer',
-      username: usernameOrEmail,
+      username,
       role,
       expiresAt: Date.now() + response.expiresIn * 1000,
     })

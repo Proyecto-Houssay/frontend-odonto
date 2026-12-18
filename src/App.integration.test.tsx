@@ -177,6 +177,9 @@ describe('frontend backed by the local API', () => {
     expect(screen.queryByRole('link', { name: 'Informes (demo)' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Gestión de Usuarios' })).not.toBeInTheDocument()
 
+    fireEvent.click(screen.getByRole('link', { name: 'Novi IA' }))
+    expect(await screen.findByLabelText('Tu pregunta')).toBeInTheDocument()
+
     fireEvent.change(screen.getByLabelText('Tu pregunta'), { target: { value: '¿Qué horarios tienen?' } })
     fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
 

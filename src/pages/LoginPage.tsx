@@ -60,10 +60,8 @@ export function LoginPage() {
     setNotice('')
     try {
       if (mode === 'login') {
-        const role = await login(usernameOrEmail.trim(), password)
-        if (role === 'ODONTOLOGO' || role === 'RECEPCIONISTA') {
-          navigate('/', { replace: true })
-        }
+        await login(usernameOrEmail.trim(), password)
+        navigate('/', { replace: true })
       } else if (mode === 'register') {
         if (password !== repeatPassword) {
           throw new Error('Las contraseñas no coinciden.')
@@ -78,7 +76,6 @@ export function LoginPage() {
             password,
           },
         })
-        setNotice(response.message)
         switchMode('login')
         setNotice(response.message)
         setUsernameOrEmail(username.trim())
@@ -197,15 +194,21 @@ export function LoginPage() {
         </div>
 
         {/* Elevated authentication card */}
-        <section className="mx-auto w-full max-w-md rounded-3xl border border-white/80 bg-white/95 p-7 shadow-2xl shadow-slate-950/35 backdrop-blur-xl sm:p-9 lg:mx-0 lg:max-w-none">
-          <div className="mb-6 border-b border-slate-200 pb-5">
+        <section
+          className={`mx-auto w-full max-w-md rounded-3xl border p-7 shadow-2xl shadow-slate-950/35 backdrop-blur-xl sm:p-9 lg:mx-0 lg:max-w-none ${
+            theme === 'dark'
+              ? 'border-slate-700/80 bg-slate-900/95 text-slate-100'
+              : 'border-white/80 bg-white/95 text-slate-950'
+          }`}
+        >
+          <div className={`mb-6 border-b pb-5 ${theme === 'dark' ? 'border-slate-800' : 'border-slate-200'}`}>
             <NovadentBrand compact />
           </div>
 
           <div className="mb-6">
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-950">{heading}</h1>
+            <h1 className={`text-2xl font-extrabold tracking-tight ${theme === 'dark' ? 'text-white' : 'text-slate-950'}`}>{heading}</h1>
             {mode !== 'reset-success' && (
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+              <p className={`mt-1.5 text-sm leading-relaxed ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>
                 {mode === 'login' && 'Ingresá con tus credenciales para acceder a tu espacio clínico.'}
                 {mode === 'register' && 'Creá tu cuenta de paciente para gestionar turnos y consultar al asistente de NovaDent.'}
                 {mode === 'forgot' && 'Ingresá el correo asociado a tu cuenta. Si corresponde, te enviaremos un enlace de recuperación.'}
@@ -427,7 +430,7 @@ function PasswordInput({
         <input
           autoComplete={autoComplete}
           className="block min-h-11 w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-11 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
-          minLength={8}
+          minLength={6}
           required
           type={showPassword ? 'text' : 'password'}
           value={value}

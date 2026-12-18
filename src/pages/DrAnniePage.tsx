@@ -245,6 +245,10 @@ const VALID_FDI_SET = new Set([
   21, 22, 23, 24, 25, 26, 27, 28,
   48, 47, 46, 45, 44, 43, 42, 41,
   31, 32, 33, 34, 35, 36, 37, 38,
+  55, 54, 53, 52, 51,
+  61, 62, 63, 64, 65,
+  85, 84, 83, 82, 81,
+  71, 72, 73, 74, 75,
 ])
 
 export function mapPatologiaToOdontograma(
@@ -335,6 +339,14 @@ function nombreAnatomicoFdiLocal(fdi: number): string {
     2: 'superior izquierdo',
     3: 'inferior izquierdo',
     4: 'inferior derecho',
+    5: 'superior derecho temporal',
+    6: 'superior izquierdo temporal',
+    7: 'inferior izquierdo temporal',
+    8: 'inferior derecho temporal',
+  }
+  if (cuadrante >= 5 && cuadrante <= 8) {
+    const tipoTemporal = unidad === 4 ? 'Primer molar temporal' : unidad === 5 ? 'Segundo molar temporal' : `${tipos[unidad] || 'Pieza dental'} temporal`
+    return `${tipoTemporal} ${arcos[cuadrante] || ''}`.trim()
   }
   return `${tipos[unidad] || 'Pieza dental'} ${arcos[cuadrante] || ''}`.trim()
 }
@@ -741,7 +753,7 @@ export function DrAnniePage() {
 
   const loadHistorialPaciente = useCallback(
     async (pacienteIdStr: string) => {
-      if (!pacienteIdStr || !token) {
+      if (!isStaff || !pacienteIdStr || !token) {
         setHistorialPaciente([])
         return
       }
@@ -758,7 +770,7 @@ export function DrAnniePage() {
         setLoadingHistorial(false)
       }
     },
-    [token]
+    [token, isStaff]
   )
 
   useEffect(() => {
@@ -847,7 +859,6 @@ export function DrAnniePage() {
         void loadHistorialPaciente(selectedPacienteId)
       }
     } catch {
-      // Fallback local con las mismas reglas clínicas de DiagnosticoImagenService
       const localResult = generarAnalisisLocal(
         selectedModality,
         numericPacienteId,
@@ -857,7 +868,7 @@ export function DrAnniePage() {
       )
       setResultado(localResult)
       saveDrAnnieFindingsToStorage(localResult)
-      setNotice('Análisis completado mediante el motor clínico de Dr. Annie.')
+      setNotice('Análisis preliminar generado en modo local (el backend no respondió o está restringido).')
     } finally {
       setAnalyzing(false)
     }
@@ -912,24 +923,22 @@ export function DrAnniePage() {
           fotoBase64: imageBase64 || null,
           consentimientoFoto: Boolean(imageBase64),
         }
-        try {
-          await apiRequest('/portal-paciente/reportes', {
-            method: 'POST',
-            token,
-            body: reportBody,
-          })
-        } catch {
-          await apiRequest('/portal-paciente/reportes-diente', {
-            method: 'POST',
-            token,
-            body: reportBody,
-          }).catch(() => null)
-        }
+        await apiRequest('/portal-paciente/reportes', {
+          method: 'POST',
+          token,
+          body: reportBody,
+        })
       }
       saveDrAnnieFindingsToStorage(resultado)
       const teethList = targetTeeth.map(f => f.piezaFdi).join(', ')
       setNotice(
         `Hallazgos de las piezas FDI (${teethList}) derivados al Odontólogo en Seguimiento Clínico y sincronizados con tu Odontograma.`
+      )
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo derivar los hallazgos al odontólogo.'
       )
     } finally {
       setSendingToDentist(false)

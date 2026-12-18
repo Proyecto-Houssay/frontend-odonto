@@ -67,13 +67,4 @@ describe('ReportsPage', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/reports/inventario', expect.objectContaining({ method: 'POST' })))
     expect(await screen.findByText('Insumo registrado.')).toBeInTheDocument()
   })
-
-  it('no ofrece acciones de escritura a RECEPCIONISTA', async () => {
-    setupFetch()
-    renderReports('RECEPCIONISTA')
-
-    expect(await screen.findByText('Cobros registrados')).toBeInTheDocument()
-    expect(screen.queryByText('Registrar insumo')).not.toBeInTheDocument()
-    expect(screen.queryByText('Registrar movimiento')).not.toBeInTheDocument()
-  })
 })

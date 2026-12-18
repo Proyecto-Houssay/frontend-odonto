@@ -1357,11 +1357,48 @@ html.dark .patient-rotation-control {
     max-height: calc(100dvh - var(--bar-height) - 80px - env(safe-area-inset-top));
     overflow-y: auto;
   }
+}
+
+@media (max-width: 900px) {
   .patient-portal-backdrop .patient-chart-card { padding: 12px; }
-  .patient-chart-card .patient-arch-row:not(.patient-arch-3d) { grid-template-columns: 1fr; }
+  .patient-chart-card .patient-chart-scene {
+    overflow-x: hidden !important;
+    padding: 0.65rem;
+  }
+  .patient-chart-card .patient-chart-scene.is-3d .patient-mouth-horseshoe-wrapper {
+    padding: 0.75rem 0.5rem;
+    border-radius: 1.5rem;
+  }
+  .patient-chart-card .patient-arch-row:not(.patient-arch-3d) {
+    grid-template-columns: 1fr !important;
+  }
   .patient-chart-card .patient-arch-row:not(.patient-arch-3d)::after { display: none; }
-  .patient-chart-card .patient-quadrant-teeth {
-    grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
+  .patient-chart-card .patient-arch-3d {
+    flex-direction: column !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    gap: 0.65rem;
+    padding: 0.65rem 0.45rem;
+    transform: none !important;
+  }
+  .patient-chart-card .patient-quadrant-3d {
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  .patient-chart-card .patient-quadrant-teeth,
+  .patient-chart-card .patient-quadrant-3d .patient-quadrant-teeth {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 0.3rem;
+  }
+  .patient-portal-backdrop .patient-tooth-button,
+  .patient-chart-card .patient-tooth-3d {
+    flex: initial !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 4rem;
+    transform: none !important;
   }
   .patient-chart-card .patient-quadrant-header-bar { flex-wrap: wrap; }
   .patient-chart-card .patient-rotation-control input { min-width: 0; max-width: 100%; }

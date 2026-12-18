@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, type ReactNode } from 'react'
-import { BrowserRouter, Link, Routes, Route, useParams } from 'react-router-dom'
+import { BrowserRouter, Link, Routes, Route, useLocation, useParams } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthProvider'
 import { useAuth } from './auth/useAuth'
 import type { UserRole } from './auth/role'
@@ -42,7 +42,8 @@ function RoleRoute({ role, allowedRoles, children }: { role: UserRole | null; al
 
 function AppRoutes() {
   const { session, logout } = useAuth()
-  const hasPasswordResetToken = new URLSearchParams(window.location.search).has('token')
+  const location = useLocation()
+  const hasPasswordResetToken = new URLSearchParams(location.search).has('token')
 
   useEffect(() => {
     if (hasPasswordResetToken && session) logout()
@@ -55,22 +56,22 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<DashboardLayout />}>
-        <Route index element={<DashboardHome role={role} token={session.token} onVerified={() => undefined} />} />
-        <Route path="pacientes" element={<RoleRoute role={role} allowedRoles={['ODONTOLOGO', 'RECEPCIONISTA']}><PacientesPage /></RoleRoute>} />
-        <Route path="seguimiento" element={<RoleRoute role={role} allowedRoles={['ODONTOLOGO']}><SeguimientoPage token={session.token} role={role} /></RoleRoute>} />
-        <Route path="odontograma" element={<RoleRoute role={role} allowedRoles={['ODONTOLOGO', 'RECEPCIONISTA']}><OdontogramaRoute demoMode={false} /></RoleRoute>} />
-        <Route path="odontograma/backend" element={<RoleRoute role={role} allowedRoles={['ODONTOLOGO', 'RECEPCIONISTA']}><OdontogramaRoute demoMode={false} backendMode /></RoleRoute>} />
-        <Route path="odontograma/demo" element={<RoleRoute role={role} allowedRoles={['ODONTOLOGO']}><OdontogramaRoute demoMode /></RoleRoute>} />
-        <Route path="pacientes/:pacienteId/odontograma" element={<RoleRoute role={role} allowedRoles={['ODONTOLOGO', 'RECEPCIONISTA']}><OdontogramaRoute demoMode={false} /></RoleRoute>} />
+        <Route index element={<DashboardHome role={role} token={session.token} />} />
+        <Route path="pacientes" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR', 'ODONTOLOGO', 'RECEPCIONISTA']}><PacientesPage /></RoleRoute>} />
+        <Route path="seguimiento" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR', 'ODONTOLOGO']}><SeguimientoPage token={session.token} role={role} /></RoleRoute>} />
+        <Route path="odontograma" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR', 'ODONTOLOGO']}><OdontogramaRoute demoMode={false} /></RoleRoute>} />
+        <Route path="odontograma/backend" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR', 'ODONTOLOGO']}><OdontogramaRoute demoMode={false} backendMode /></RoleRoute>} />
+        <Route path="odontograma/demo" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR', 'ODONTOLOGO']}><OdontogramaRoute demoMode /></RoleRoute>} />
+        <Route path="pacientes/:pacienteId/odontograma" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR', 'ODONTOLOGO']}><OdontogramaRoute demoMode={false} /></RoleRoute>} />
         <Route path="odontologos" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR', 'RECEPCIONISTA']}><OdontologosPage /></RoleRoute>} />
         <Route path="personal" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR']}><PersonalPage /></RoleRoute>} />
         <Route path="mi-cuenta" element={<MiCuentaPage />} />
-        <Route path="turnos" element={<RoleRoute role={role} allowedRoles={['ODONTOLOGO', 'RECEPCIONISTA']}><TurnosPage token={session.token} /></RoleRoute>} />
-        <Route path="teletriaje" element={<RoleRoute role={role} allowedRoles={['ODONTOLOGO', 'RECEPCIONISTA']}><TeletriajePage /></RoleRoute>} />
-        <Route path="centro-inteligente" element={<RoleRoute role={role} allowedRoles={['ODONTOLOGO']}><CentroInteligentePage token={session.token} /></RoleRoute>} />
-        <Route path="dra-ziegler" element={<RoleRoute role={role} allowedRoles={['ODONTOLOGO']}><DraZieglerPage token={session.token} /></RoleRoute>} />
-        <Route path="dr-annie" element={<RoleRoute role={role} allowedRoles={['ODONTOLOGO']}><DraZieglerPage token={session.token} /></RoleRoute>} />
-        <Route path="historias-clinicas" element={<RoleRoute role={role} allowedRoles={['ODONTOLOGO']}><HistoriasClinicasPage /></RoleRoute>} />
+        <Route path="turnos" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR', 'ODONTOLOGO', 'RECEPCIONISTA']}><TurnosPage token={session.token} /></RoleRoute>} />
+        <Route path="teletriaje" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR', 'ODONTOLOGO', 'RECEPCIONISTA']}><TeletriajePage /></RoleRoute>} />
+        <Route path="centro-inteligente" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR', 'ODONTOLOGO']}><CentroInteligentePage token={session.token} /></RoleRoute>} />
+        <Route path="dra-ziegler" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR', 'ODONTOLOGO']}><DraZieglerPage token={session.token} /></RoleRoute>} />
+        <Route path="dr-annie" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR', 'ODONTOLOGO']}><DraZieglerPage token={session.token} /></RoleRoute>} />
+        <Route path="historias-clinicas" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR', 'ODONTOLOGO']}><HistoriasClinicasPage /></RoleRoute>} />
         <Route path="usuarios" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR']}><UsuariosPage /></RoleRoute>} />
         <Route path="informes" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR']}><ReportsPage /></RoleRoute>} />
         <Route path="informes/demo" element={<RoleRoute role={role} allowedRoles={['ADMINISTRADOR']}><InformesPage /></RoleRoute>} />

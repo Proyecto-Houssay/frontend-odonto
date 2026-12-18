@@ -42,6 +42,10 @@ const QUADRANTS: Record<number, string> = {
   2: 'superior izquierdo',
   3: 'inferior izquierdo',
   4: 'inferior derecho',
+  5: 'superior derecho temporal',
+  6: 'superior izquierdo temporal',
+  7: 'inferior izquierdo temporal',
+  8: 'inferior derecho temporal',
 }
 const QUADRANT_RANGES: Record<number, string> = {
   1: '18 – 11',
@@ -115,7 +119,13 @@ export const PATIENT_AFFECTIONS: readonly PatientAffectionDef[] = [
 ] as const
 
 function nombrePieza(numero: number) {
-  return (TOOTH_TYPES[numero % 10] || 'Pieza dental') + ' ' + (QUADRANTS[Math.floor(numero / 10)] || '')
+  const cuadrante = Math.floor(numero / 10)
+  const unidad = numero % 10
+  if (cuadrante >= 5 && cuadrante <= 8) {
+    const tipoTemporal = unidad === 4 ? 'Primer molar temporal' : unidad === 5 ? 'Segundo molar temporal' : `${TOOTH_TYPES[unidad] || 'Pieza dental'} temporal`
+    return `${tipoTemporal} ${QUADRANTS[cuadrante] || ''}`.trim()
+  }
+  return (TOOTH_TYPES[unidad] || 'Pieza dental') + ' ' + (QUADRANTS[cuadrante] || '')
 }
 
 function titleCase(value: string) {

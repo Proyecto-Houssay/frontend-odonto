@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { SeguimientoPage } from './SeguimientoPage'
 
 const response = (body: unknown) => ({ ok: true, status: 200, text: async () => JSON.stringify(body) }) as Response
@@ -16,7 +17,7 @@ describe('SeguimientoPage', () => {
       .mockResolvedValueOnce(response({ ...summary, estado: 'REVISADO', revisionProfesional: 'Control en consulta.' }))
       .mockResolvedValueOnce(response([{ ...summary, estado: 'REVISADO', revisionProfesional: 'Control en consulta.' }]))
 
-    render(<SeguimientoPage token="dentist-token" role="ODONTOLOGO" />)
+    render(<MemoryRouter><SeguimientoPage token="dentist-token" role="ODONTOLOGO" /></MemoryRouter>)
     fireEvent.click(await screen.findByRole('button', { name: /Reporte #9/ }))
     fireEvent.change(await screen.findByLabelText('Nota profesional'), { target: { value: 'Control en consulta.' } })
     fireEvent.click(screen.getByRole('button', { name: 'Registrar revisión' }))

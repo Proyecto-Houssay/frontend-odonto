@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { Camera, ClipboardCheck, Clock3 } from 'lucide-react'
 import { apiRequest } from '../lib/api'
 import type { UserRole } from '../auth/role'
@@ -9,14 +10,11 @@ type Reporte = {
   revisionProfesional?: string | null; revisadoEn?: string | null
 }
 
-export function SeguimientoPage({ token, role }: { token: string; role: UserRole | null }) {
+export function SeguimientoPage({ token }: { token: string; role?: UserRole | null }) {
   const [reports, setReports] = useState<Reporte[]>([])
   const [selected, setSelected] = useState<Reporte | null>(null)
   const [review, setReview] = useState('')
   const [patientFilter, setPatientFilter] = useState('')
-  const [accountId, setAccountId] = useState('')
-  const [patientId, setPatientId] = useState('')
-  const [confirmedDni, setConfirmedDni] = useState('')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -49,19 +47,6 @@ export function SeguimientoPage({ token, role }: { token: string; role: UserRole
       setReports(await apiRequest<Reporte[]>('/seguimiento/reportes', { token }))
       setNotice('Revisión registrada')
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'No se pudo registrar la revisión.') }
-    finally { setBusy(false) }
-  }
-
-  async function vincular(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setBusy(true); setError(''); setNotice('')
-    try {
-      await apiRequest(`/admin/vinculos-paciente/${Number(accountId)}`, {
-        method: 'PUT', token, body: { pacienteId: Number(patientId), dniConfirmado: confirmedDni.trim() },
-      })
-      setNotice('La cuenta quedó vinculada con la ficha existente.')
-      setAccountId(''); setPatientId(''); setConfirmedDni('')
-    } catch (failure) { setError(failure instanceof Error ? failure.message : 'No se pudo vincular la cuenta.') }
     finally { setBusy(false) }
   }
 
@@ -104,7 +89,7 @@ export function SeguimientoPage({ token, role }: { token: string; role: UserRole
           <p className="rounded-xl bg-slate-50 p-4 text-sm"><strong>Relato del paciente:</strong> {selected.sintomas}</p>
           {selected.fotoBase64 ? <img src={selected.fotoBase64} alt={`Foto aportada para el reporte ${selected.id}`} className="max-h-80 w-full rounded-xl border object-contain" />
             : <p className="flex items-center gap-2 text-sm text-slate-500"><Camera size={16} /> Sin foto adjunta.</p>}
-          <a href={`/pacientes/${selected.pacienteId}/odontograma`} className="inline-block text-sm font-medium text-blue-700 underline">Abrir odontograma del paciente</a>
+          <Link to={`/pacientes/${selected.pacienteId}/odontograma`} className="inline-block text-sm font-medium text-blue-700 underline">Abrir odontograma del paciente</Link>
           {selected.estado === 'REVISADO' ? <p className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm">Revisión registrada: {selected.revisionProfesional}</p>
             : <form onSubmit={revisar} className="space-y-3">
               <label className="block text-sm font-medium">Nota profesional
@@ -116,16 +101,6 @@ export function SeguimientoPage({ token, role }: { token: string; role: UserRole
         </div>}
       </section>
     </div>
-    {role === 'ADMINISTRADOR' && <section className="rounded-2xl border bg-white p-5 shadow-sm">
-      <h2 className="mb-2 text-lg font-bold">Vincular una cuenta con un paciente existente</h2>
-      <p className="mb-4 text-sm text-slate-600">Verificá la identidad del paciente antes de vincular. El sistema no vincula automáticamente por DNI o correo.</p>
-      <form onSubmit={vincular} className="flex flex-wrap items-end gap-3">
-        <label className="text-sm font-medium">ID de cuenta<input className={inputClass} type="number" min="1" required value={accountId} onChange={event => setAccountId(event.target.value)} /></label>
-        <label className="text-sm font-medium">ID de paciente<input className={inputClass} type="number" min="1" required value={patientId} onChange={event => setPatientId(event.target.value)} /></label>
-        <label className="text-sm font-medium">DNI verificado<input className={inputClass} required value={confirmedDni} onChange={event => setConfirmedDni(event.target.value)} /></label>
-        <button type="submit" disabled={busy} className={primaryClass}>Vincular ficha</button>
-      </form>
-    </section>}
   </div>
 }
 

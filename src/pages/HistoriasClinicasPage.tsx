@@ -76,7 +76,11 @@ export const HistoriasClinicasPage = () => {
   const [showModal, setShowModal] = useState(false)
   const [editingHistoria, setEditingHistoria] = useState<HistoriaClinica | null>(null)
   const [formPacienteId, setFormPacienteId] = useState('')
-  const [formFechaApertura, setFormFechaApertura] = useState(() => new Date().toISOString().slice(0, 10))
+function localDateKey(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+  const [formFechaApertura, setFormFechaApertura] = useState(() => localDateKey())
   const [formObservaciones, setFormObservaciones] = useState('')
   const [modalSaving, setModalSaving] = useState(false)
   const [modalError, setModalError] = useState('')
@@ -85,6 +89,7 @@ export const HistoriasClinicasPage = () => {
   const [selectedHistoria, setSelectedHistoria] = useState<HistoriaClinica | null>(null)
   const [historiaDetalle, setHistoriaDetalle] = useState<HistoriaDetalle | null>(null)
   const [loadingDetalle, setLoadingDetalle] = useState(false)
+  const [detalleError, setDetalleError] = useState('')
   const [nuevaEvolucion, setNuevaEvolucion] = useState('')
   const [savingEvolucion, setSavingEvolucion] = useState(false)
   const [evolucionError, setEvolucionError] = useState('')
@@ -180,7 +185,7 @@ export const HistoriasClinicasPage = () => {
       const primerDisponible = pacientes.find((p) => !pacientesConFicha.has(p.id))
       setFormPacienteId(primerDisponible ? String(primerDisponible.id) : '')
     }
-    setFormFechaApertura(new Date().toISOString().slice(0, 10))
+    setFormFechaApertura(localDateKey())
     setFormObservaciones('')
     setModalError('')
     setShowModal(true)
@@ -195,7 +200,7 @@ export const HistoriasClinicasPage = () => {
   const openEditModal = (h: HistoriaClinica) => {
     setEditingHistoria(h)
     setFormPacienteId(String(h.pacienteId))
-    setFormFechaApertura(h.fechaApertura || new Date().toISOString().slice(0, 10))
+    setFormFechaApertura(h.fechaApertura || localDateKey())
     setFormObservaciones(h.observaciones || '')
     setModalError('')
     setShowModal(true)
@@ -257,13 +262,15 @@ export const HistoriasClinicasPage = () => {
     setSelectedHistoria(h)
     setHistoriaDetalle(null)
     setLoadingDetalle(true)
+    setDetalleError('')
     setNuevaEvolucion('')
     setEvolucionError('')
     try {
       const detalle = await apiRequest<HistoriaDetalle>(`/historias-clinicas/${h.id}/detalle`, { token })
       setHistoriaDetalle(detalle)
-    } catch {
+    } catch (cause) {
       // Fallback a los datos básicos si el endpoint de detalle no responde
+      setDetalleError(cause instanceof Error ? cause.message : 'No se pudo cargar el detalle completo; se muestran los datos básicos.')
       setHistoriaDetalle({ ...h, diagnosticos: [] })
     } finally {
       setLoadingDetalle(false)
@@ -283,7 +290,7 @@ export const HistoriasClinicasPage = () => {
         token,
         body: {
           historiaClinicaId: selectedHistoria.id,
-          fecha: new Date().toISOString().slice(0, 10),
+          fecha: localDateKey(),
           descripcion: nuevaEvolucion.trim(),
           tratamientos: [],
         },
@@ -870,6 +877,9 @@ export const HistoriasClinicasPage = () => {
                   Historial de Diagnósticos y Evoluciones ({historiaDetalle?.diagnosticos?.length || 0})
                 </h4>
 
+                {detalleError && (
+                  <p role="alert" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">{detalleError}</p>
+                )}
                 {loadingDetalle ? (
                   <p className="text-xs text-slate-400 text-center py-4">Cargando evoluciones...</p>
                 ) : !historiaDetalle?.diagnosticos || historiaDetalle.diagnosticos.length === 0 ? (

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link, useInRouterContext } from 'react-router-dom'
 import SignatureCanvas from 'react-signature-canvas'
 import { jsPDF } from 'jspdf'
 
@@ -16,7 +17,15 @@ export const ARCHES = [
   [18,17,16,15,14,13,12,11,21,22,23,24,25,26,27,28],
   [48,47,46,45,44,43,42,41,31,32,33,34,35,36,37,38],
 ]
-const ALL_TEETH = ARCHES.flat()
+export const TEMPORAL_ARCHES = [
+  [55,54,53,52,51,61,62,63,64,65],
+  [85,84,83,82,81,71,72,73,74,75],
+]
+export const MIXED_ARCHES = [
+  [18,17,16,55,54,53,52,51,61,62,63,64,65,26,27,28],
+  [48,47,46,85,84,83,82,81,71,72,73,74,75,36,37,38],
+]
+const ALL_TEETH = [...ARCHES.flat(), ...TEMPORAL_ARCHES.flat()]
 const CONDITION = Object.fromEntries(CATALOG.map(item => [item.afeccion, item]))
 const DEMO_PATIENTS = [
   { id: 9001, nombre: 'Paciente de prueba 1' },
@@ -35,8 +44,16 @@ function tokenRole(token) {
   } catch { return null }
 }
 const toothName = number => {
+  const quadrant = Math.floor(number / 10)
+  const unit = number % 10
+  if (quadrant >= 5 && quadrant <= 8) {
+    const deciduousNames = ['Incisivo central temporal', 'Incisivo lateral temporal', 'Canino temporal', '1° Molar temporal', '2° Molar temporal']
+    const arch = quadrant === 5 || quadrant === 6 ? 'superior' : 'inferior'
+    const side = quadrant === 5 || quadrant === 8 ? 'derecho' : 'izquierdo'
+    return `${deciduousNames[unit - 1] || 'Pieza temporal'} ${arch} ${side}`
+  }
   const names = ['Incisivo central', 'Incisivo lateral', 'Canino', 'Primer premolar', 'Segundo premolar', 'Primer molar', 'Segundo molar', 'Tercer molar']
-  return `${names[number % 10 - 1]} ${number < 30 ? 'superior' : 'inferior'} ${number < 20 || number >= 40 ? 'derecho' : 'izquierdo'}`
+  return `${names[unit - 1]} ${number < 30 ? 'superior' : 'inferior'} ${number < 20 || number >= 40 ? 'derecho' : 'izquierdo'}`
 }
 function matchesCatalog(data) {
   return data?.versionCatalogo === VERSION && data?.versionConsentimiento === VERSION && data?.textoConsentimiento === CONSENT_TEXT
@@ -94,7 +111,7 @@ export function createBudgetPdf(snapshot) {
   line(`Consentimiento aceptado - versión ${snapshot.versionConsentimiento}`, 12)
   line(snapshot.textoConsentimiento)
   if (y + 60 > bottom) nextPage()
-  line('Firma del paciente:', 11)
+  line(snapshot.denticion === 'TEMPORAL' ? 'Firma del paciente o tutor responsable:' : 'Firma del paciente:', 11)
   line('Firma manuscrita electrónica (simulación académica)', 11)
   // Canvas backing has a fixed 180 CSS-pixel height; actual PNG ratio is recorded at capture.
   const ratio = snapshot.firmaAspectRatio || 500 / 180
@@ -107,12 +124,26 @@ const TOOTH_TYPES = {
   1: 'Incisivo C.', 2: 'Incisivo L.', 3: 'Canino', 4: '1° Premolar',
   5: '2° Premolar', 6: '1° Molar', 7: '2° Molar', 8: '3° Molar',
 }
+const getToothTypeLabel = number => {
+  const quadrant = Math.floor(number / 10)
+  const unit = number % 10
+  if (quadrant >= 5 && quadrant <= 8) {
+    if (unit === 4) return '1° Molar T.'
+    if (unit === 5) return '2° Molar T.'
+  }
+  return TOOTH_TYPES[unit] || number
+}
 const QUADRANTS = {
   1: 'Sup. der.', 2: 'Sup. izq.', 3: 'Inf. izq.', 4: 'Inf. der.',
+  5: 'Sup. der. (T)', 6: 'Sup. izq. (T)', 7: 'Inf. izq. (T)', 8: 'Inf. der. (T)',
 }
 
 function ToothIcon({ color, lower, number = 11 }) {
+  const quadrant = Math.floor(number / 10)
   const unit = number % 10
+  const isDeciduous = quadrant >= 5 && quadrant <= 8
+  const isMolar = unit >= 6 || (isDeciduous && unit >= 4)
+  const isPremolar = !isDeciduous && (unit === 4 || unit === 5)
   const isDefault = color === '#94a3b8'
   const isMissing = color === '#6b7280'
   const isCaries = color === '#ef4444'
@@ -124,7 +155,7 @@ function ToothIcon({ color, lower, number = 11 }) {
       ? 'M17 25 L19 5 Q22 1 25 5 L27 25 Z'
       : unit === 3
         ? 'M16 26 L20 2 Q22 0 24 2 L28 26 Z'
-        : unit <= 5
+        : isPremolar
           ? 'M13 26 L15 6 Q17 2 19 8 L22 16 L25 8 Q27 2 29 6 L31 26 Z'
           : 'M9 26 L11 6 Q13 2 16 9 L19 18 L22 5 Q24 2 25 18 L28 9 Q31 2 33 6 L35 26 Z'
 
@@ -133,14 +164,14 @@ function ToothIcon({ color, lower, number = 11 }) {
       ? 'M11 24 C10 34 11 46 13 51 Q22 53 31 51 C33 46 34 34 33 24 Q22 21 11 24 Z'
       : unit === 3
         ? 'M11 24 C9 33 12 44 22 54 C32 44 35 33 33 24 Q22 21 11 24 Z'
-        : unit <= 5
+        : isPremolar
           ? 'M9 24 C6 32 8 46 14 51 Q18 54 22 48 Q26 54 30 51 C36 46 38 32 35 24 Q22 21 9 24 Z'
           : 'M6 24 C3 32 5 47 11 51 Q16 54 20 49 Q22 46 24 49 Q28 54 33 51 C39 47 41 32 38 24 Q22 21 6 24 Z'
 
   const occlusalGroove =
-    unit >= 6
+    isMolar
       ? 'M11 39 Q22 44 33 39 M22 31 L22 47 M15 34 L29 44'
-      : unit >= 4
+      : isPremolar
         ? 'M13 40 Q22 45 31 40 M22 34 L22 46'
         : 'M15 46 Q22 48 29 46'
 
@@ -215,6 +246,7 @@ function ToothIcon({ color, lower, number = 11 }) {
  * @param {{ pacienteId?: string | number | null, token?: string, apiUrl?: string, demoMode?: boolean, backendMode?: boolean }} props
  */
 export default function Odontograma({ pacienteId, token = '', apiUrl = '/api', demoMode = false, backendMode = false } = {}) {
+  const inRouter = useInRouterContext()
   const [manualPatient, setManualPatient] = useState('')
   const [apiPatients, setApiPatients] = useState([])
   const [loadingPatients, setLoadingPatients] = useState(false)
@@ -235,12 +267,14 @@ export default function Odontograma({ pacienteId, token = '', apiUrl = '/api', d
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [viewMode, setViewMode] = useState('2d')
+  const [dentition, setDentition] = useState('PERMANENTE') // 'PERMANENTE' | 'TEMPORAL' | 'MIXTA'
   const [mouthView, setMouthView] = useState('completa') // 'completa' | 'superior' | 'inferior'
   const [labelMode, setLabelMode] = useState('fdi')
   const [rotation, setRotation] = useState(0)
   const [patientSearch, setPatientSearch] = useState('')
   const [previousCharts, setPreviousCharts] = useState([])
   const [loadingHistory, setLoadingHistory] = useState(false)
+  const [historyError, setHistoryError] = useState('')
   const [showHistory, setShowHistory] = useState(false)
   const [drAnnieData, setDrAnnieData] = useState(null)
   const [sendingToPatient, setSendingToPatient] = useState(false)
@@ -276,20 +310,23 @@ export default function Odontograma({ pacienteId, token = '', apiUrl = '/api', d
     signatureRef.current?.clear()
   }, [patientId, demoMode, demoCharts])
 
+  const activeArches = dentition === 'TEMPORAL' ? TEMPORAL_ARCHES : dentition === 'MIXTA' ? MIXED_ARCHES : ARCHES
+
   useEffect(() => {
     try {
       const raw = localStorage.getItem('novadent_dr_annie_findings')
       if (raw) {
         const parsed = JSON.parse(raw)
         setDrAnnieData(parsed)
-        if (pacienteId == null && parsed?.pacienteId && Number(parsed.pacienteId) > 0) {
+        if (pacienteId == null && !manualPatient && parsed?.pacienteId && Number(parsed.pacienteId) > 0) {
           setManualPatient(String(parsed.pacienteId))
         }
       }
     } catch {
       // ignore
     }
-  }, [patientId, pacienteId])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   function aplicarHallazgosDrAnnie() {
     if (!drAnnieData?.findings?.length || readOnly) return
@@ -430,19 +467,24 @@ export default function Odontograma({ pacienteId, token = '', apiUrl = '/api', d
   async function loadPatientHistory(targetPatientId) {
     if (!targetPatientId || !bearer) return
     setLoadingHistory(true)
+    setHistoryError('')
     try {
       const response = await fetch(`${baseUrl}/odontograma?pacienteId=${targetPatientId}`, {
         headers: { Authorization: `Bearer ${bearer}` }
       })
-      if (response.ok) {
-        const data = await response.json()
-        if (Array.isArray(data)) {
-          setPreviousCharts(data.filter(d => Number.isSafeInteger(d.id)).sort((a,b) => Date.parse(b.creadoEn) - Date.parse(a.creadoEn)))
-          setShowHistory(true)
-        }
+      if (!response.ok) {
+        setHistoryError(`No se pudo cargar el historial (HTTP ${response.status}).`)
+        setShowHistory(true)
+        return
+      }
+      const data = await response.json()
+      if (Array.isArray(data)) {
+        setPreviousCharts(data.filter(d => Number.isSafeInteger(d.id)).sort((a,b) => Date.parse(b.creadoEn) - Date.parse(a.creadoEn)))
+        setShowHistory(true)
       }
     } catch {
-      // ignore
+      setHistoryError('No se pudo conectar con el servidor para cargar el historial.')
+      setShowHistory(true)
     } finally {
       setLoadingHistory(false)
     }
@@ -517,7 +559,7 @@ export default function Odontograma({ pacienteId, token = '', apiUrl = '/api', d
   }
   function download() {
     if (!signature || !accepted || !patientId || !teeth.length) return
-    try { createBudgetPdf(saved || snapshot).save(`presupuesto_paciente_${patientId}.pdf`); setError('') }
+    try { createBudgetPdf({ ...(saved || snapshot), denticion: dentition }).save(`presupuesto_paciente_${patientId}.pdf`); setError('') }
     catch { setError('No se pudo generar el PDF. El odontograma y la firma se conservan.') }
   }
   async function enviarDiagnosticoAlPaciente(targetId = saved?.id, prefix = '', { silentError = false } = {}) {
@@ -566,7 +608,7 @@ export default function Odontograma({ pacienteId, token = '', apiUrl = '/api', d
           <button type="submit">Agregar</button>
         </form>
         <p className="odontogram-access" role="status">Modo demostración. Los pacientes y cambios quedan solo en esta sesión del navegador; no se conectan a MySQL ni se envían al backend.</p>
-        <a className="odontogram-backend-link" href="/odontograma/backend">Abrir modo de guardado en backend local</a>
+        {inRouter ? <Link className="odontogram-backend-link" to="/odontograma/backend">Abrir modo de guardado en backend local</Link> : <a className="odontogram-backend-link" href="/odontograma/backend">Abrir modo de guardado en backend local</a>}
       </> : <>
         <label>ID de paciente{pacienteId != null ? <input value={pacienteId} readOnly aria-label="ID de paciente" /> : <input type="text" inputMode="numeric" value={manualPatient} disabled={saving} onChange={e => setManualPatient(e.target.value)} aria-label="ID de paciente" placeholder="ID existente en la API" />}</label>
         {selectedPatientData ? (
@@ -640,7 +682,9 @@ export default function Odontograma({ pacienteId, token = '', apiUrl = '/api', d
                 </div>
                 {showHistory ? (
                   <div className="odontogram-history-list">
-                    {previousCharts.length === 0 ? (
+                    {historyError ? (
+                      <p className="odontogram-error" role="alert">{historyError}</p>
+                    ) : previousCharts.length === 0 ? (
                       <p className="odontogram-empty-history">No hay odontogramas previos registrados para este paciente en el sistema.</p>
                     ) : (
                       previousCharts.map(hist => (
@@ -716,6 +760,32 @@ export default function Odontograma({ pacienteId, token = '', apiUrl = '/api', d
                 Inferior (Lengua)
               </button>
             </div>
+            <div className="odontogram-control-group" role="group" aria-label="Tipo de dentición">
+              <button
+                type="button"
+                className={`odontogram-toggle-btn ${dentition === 'PERMANENTE' ? 'is-active' : ''}`}
+                aria-pressed={dentition === 'PERMANENTE'}
+                onClick={() => { setDentition('PERMANENTE'); if (!ARCHES.flat().includes(selected)) setSelected(11) }}
+              >
+                Adulto (32)
+              </button>
+              <button
+                type="button"
+                className={`odontogram-toggle-btn ${dentition === 'TEMPORAL' ? 'is-active' : ''}`}
+                aria-pressed={dentition === 'TEMPORAL'}
+                onClick={() => { setDentition('TEMPORAL'); if (!TEMPORAL_ARCHES.flat().includes(selected)) setSelected(51) }}
+              >
+                Niños (20)
+              </button>
+              <button
+                type="button"
+                className={`odontogram-toggle-btn ${dentition === 'MIXTA' ? 'is-active' : ''}`}
+                aria-pressed={dentition === 'MIXTA'}
+                onClick={() => { setDentition('MIXTA'); if (!MIXED_ARCHES.flat().includes(selected)) setSelected(51) }}
+              >
+                Mixta
+              </button>
+            </div>
             <div className="odontogram-control-group">
               <button
                 type="button"
@@ -773,24 +843,36 @@ export default function Odontograma({ pacienteId, token = '', apiUrl = '/api', d
 
         <div className={`odontogram-scroll ${viewMode === '3d' ? 'odontogram-scroll-3d' : ''}`} tabIndex={0} role="region" aria-label="Arcadas dentales, desplazamiento horizontal disponible">
           <div className="odontogram-arches">
-            {ARCHES.filter((_, idx) => {
+            {activeArches.filter((_, idx) => {
               if (mouthView === 'superior') return idx === 0
               if (mouthView === 'inferior') return idx === 1
               return true
             }).map((arch, filteredIdx) => {
               const isUpper = mouthView === 'inferior' ? false : (mouthView === 'superior' ? true : filteredIdx === 0)
               const originalIndex = isUpper ? 0 : 1
-              const archStyle = viewMode === '3d'
-                ? { transform: `perspective(1000px) rotateX(${isUpper ? 20 : -18}deg) rotateY(${rotation}deg)` }
-                : undefined
+              const midIdx = arch.length / 2 - 1
+              const archStyle = {
+                gridTemplateColumns: `repeat(${arch.length}, minmax(34px, 1fr))`,
+                ...(viewMode === '3d' ? { transform: `perspective(1000px) rotateX(${isUpper ? 20 : -18}deg) rotateY(${rotation}deg)` } : {}),
+              }
+              const leftBadge = dentition === 'TEMPORAL'
+                ? (isUpper ? 'Cuadrante 5 (55–51)' : 'Cuadrante 8 (85–81)')
+                : dentition === 'MIXTA'
+                  ? (isUpper ? 'Cuadrantes 1/5 (18–51)' : 'Cuadrantes 4/8 (48–81)')
+                  : (isUpper ? 'Cuadrante 1 (18–11)' : 'Cuadrante 4 (48–41)')
+              const rightBadge = dentition === 'TEMPORAL'
+                ? (isUpper ? 'Cuadrante 6 (61–65)' : 'Cuadrante 7 (71–75)')
+                : dentition === 'MIXTA'
+                  ? (isUpper ? 'Cuadrantes 6/2 (61–28)' : 'Cuadrantes 7/3 (71–38)')
+                  : (isUpper ? 'Cuadrante 2 (21–28)' : 'Cuadrante 3 (31–38)')
               return (
                 <div key={originalIndex} className="odontogram-arch-section">
                   <div className="odontogram-arch-header">
                     <h3>{isUpper ? 'Arcada superior' : 'Arcada inferior'}</h3>
                     <div className="odontogram-quadrant-badges">
-                      <span>{isUpper ? 'Cuadrante 1 (18–11)' : 'Cuadrante 4 (48–41)'}</span>
+                      <span>{leftBadge}</span>
                       <span className="odontogram-midline-tag">Línea Media</span>
-                      <span>{isUpper ? 'Cuadrante 2 (21–28)' : 'Cuadrante 3 (31–38)'}</span>
+                      <span>{rightBadge}</span>
                     </div>
                   </div>
 
@@ -807,14 +889,16 @@ export default function Odontograma({ pacienteId, token = '', apiUrl = '/api', d
                     </div>
                   )}
 
-                  <div className={`odontogram-arch ${originalIndex === 1 ? 'odontogram-lower' : ''} ${viewMode === '3d' ? 'is-3d-arch' : 'is-2d-cruciform'}`} style={archStyle}>
+                  <div className={`odontogram-arch ${originalIndex === 1 ? 'odontogram-lower' : ''} ${viewMode === '3d' ? 'is-3d-arch' : 'is-2d-cruciform'}`} style={{ ...archStyle, '--arch-cols-mobile': Math.max(4, Math.ceil(arch.length / 2)) }}>
                     {arch.map((number, position) => {
                       const condition = readOnly ? persisted?.dientes.find(tooth => tooth.numero === number) : CONDITION[chart[number]], color = condition?.color || '#94a3b8'
                       const isAiFlagged = drAnnieData?.findings?.some(f => f.piezaFdi === number)
-                      const offset = Math.round(24 * Math.sin(Math.PI * position / 15))
-                      const dist = Math.abs(7.5 - position)
+                      const maxPos = Math.max(1, arch.length - 1)
+                      const centerPos = maxPos / 2
+                      const offset = Math.round(24 * Math.sin(Math.PI * position / maxPos))
+                      const dist = Math.abs(centerPos - position)
                       const arch3dOffset = Math.round(dist * dist * 0.9)
-                      const rotDeg = Math.round((position - 7.5) * (isUpper ? 1.8 : -1.8))
+                      const rotDeg = Math.round((position - centerPos) * (isUpper ? 1.8 : -1.8))
                       const toothStyle = viewMode === '3d'
                         ? { transform: `translateY(${isUpper ? arch3dOffset : -arch3dOffset}px) rotateZ(${rotDeg}deg) translateZ(12px)`, '--tooth-color': color }
                         : { marginTop: originalIndex === 0 ? 24 - offset : offset, '--tooth-color': color }
@@ -822,14 +906,14 @@ export default function Odontograma({ pacienteId, token = '', apiUrl = '/api', d
                         <button
                           key={number}
                           type="button"
-                          className={`odontogram-tooth ${selected === number ? 'odontogram-selected' : ''} ${viewMode === '3d' ? 'odontogram-tooth-3d' : ''} ${position === 7 ? 'odontogram-midline-left' : ''} ${isAiFlagged ? 'is-ai-flagged' : ''}`}
+                          className={`odontogram-tooth ${selected === number ? 'odontogram-selected' : ''} ${viewMode === '3d' ? 'odontogram-tooth-3d' : ''} ${position === midIdx ? 'odontogram-midline-left' : ''} ${isAiFlagged ? 'is-ai-flagged' : ''}`}
                           style={toothStyle}
                           disabled={saving}
                           aria-label={`Diente ${number}: ${condition?.nombre || 'Sin evaluar'}${isAiFlagged ? ' (Dra. Ziegler IA)' : ''}`}
                           aria-pressed={selected === number}
                           onClick={() => setSelected(number)}
                         >
-                          <span>{labelMode === 'fdi' ? number : (TOOTH_TYPES[number % 10] || number)}{isAiFlagged ? '✨' : ''}</span>
+                          <span>{labelMode === 'fdi' ? number : getToothTypeLabel(number)}{isAiFlagged ? '✨' : ''}</span>
                           <ToothIcon color={color} lower={originalIndex === 1} molar={number % 10 >= 6} viewMode={viewMode} number={number} />
                           <small>{labelMode === 'anatomical' ? (QUADRANTS[Math.floor(number / 10)] || condition?.nombre || 'Sin evaluar') : (condition?.nombre || 'Sin evaluar')}</small>
                         </button>
@@ -973,7 +1057,7 @@ export default function Odontograma({ pacienteId, token = '', apiUrl = '/api', d
       </div>
       {signature ? <figure className="odontogram-preview"><img src={signature.png} alt="Vista previa de la firma capturada" /><figcaption>Firma vinculada al presupuesto actual.</figcaption></figure> : null}
       <div className="odontogram-actions">
-        <button type="button" className="odontogram-primary" disabled={demoMode || !canSign || !signature || !bearer || Boolean(saved)} onClick={save}>{demoMode ? 'Guardar requiere backend' : saving ? 'Guardando…' : 'Guardar odontograma'}</button>
+        <button type="button" className="odontogram-primary" disabled={demoMode || !canSign || !signature || !bearer || Boolean(saved)} onClick={() => save()}>{demoMode ? 'Guardar requiere backend' : saving ? 'Guardando…' : 'Guardar odontograma'}</button>
         <button type="button" disabled={!signature || !accepted || !patientId || !teeth.length || saving} onClick={download}>Descargar PDF con Firma</button>
         {!demoMode && !readOnly && saved?.id ? (
           <button
@@ -1001,12 +1085,14 @@ const STYLES = `
 .odontogram-credentials input,.odontogram-credentials select{border:1px solid #94A3B8;border-radius:8px;padding:11px;width:100%;min-height:44px;color:#1E293B;background:rgba(255,255,255,0.9)}
 .odontogram-access{width:100%;font-size:.8rem;margin:0!important;color:#475569}
 .odontogram-workspace{display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:1024px){.odontogram-workspace{grid-template-columns:1.55fr 1fr;align-items:start}}
 .odontogram-page button{cursor:pointer;min-height:40px;border:1px solid #CBD5E1;border-radius:8px;padding:8px 12px;font-size:.86rem;background:white;color:#1E293B;font-weight:600}
 .odontogram-page button:disabled{opacity:.55;cursor:not-allowed}
 .odontogram-page button:focus-visible,.odontogram-page input:focus-visible,.odontogram-scroll:focus-visible{outline:3px solid #1D4ED8;outline-offset:3px}
 .odontogram-scroll{overflow-x:auto;padding:2px 2px 8px}
-.odontogram-arches{min-width:760px}
-.odontogram-arch{display:grid;grid-template-columns:repeat(16,minmax(36px,1fr));gap:3px;min-height:84px;align-items:start}
+.odontogram-arches{width:100%}
+.odontogram-arch{display:grid;grid-template-columns:repeat(16,minmax(34px,1fr));gap:3px;min-height:84px;align-items:start}
+@media(max-width:767px){.odontogram-page,.odontogram-page *{box-sizing:border-box;max-width:100%}.odontogram-page{padding:8px 6px;overflow-x:hidden}.odontogram-card{padding:10px 8px}.odontogram-scroll,.odontogram-scroll-3d{overflow-x:hidden;padding:8px 4px 12px}.odontogram-anatomy-guide svg{width:100%!important;max-width:200px;height:auto}.odontogram-arch{grid-template-columns:repeat(var(--arch-cols-mobile,8),minmax(0,1fr))!important;gap:2px;min-height:auto}.odontogram-arch.is-3d-arch{perspective:none;transform:none!important;padding:8px 4px}.odontogram-tooth-3d{transform:none!important}.odontogram-midline-left{margin-right:0;box-shadow:none}.odontogram-tooth{min-width:0;width:100%;min-height:58px;padding:2px 1px;font-size:10px;overflow:hidden}.odontogram-tooth svg{width:18px;height:22px}}@media(max-width:520px){.odontogram-arch{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
 .odontogram-page .odontogram-tooth{padding:3px 1px 4px;min-height:76px;border:1px solid #CBD5E1;background:rgba(255,255,255,0.9);display:flex;align-items:center;flex-direction:column;gap:1px;border-radius:6px;transition:transform 0.15s ease}
 .odontogram-tooth svg{width:26px;height:36px}
 .odontogram-tooth span{font-size:.78rem;font-weight:750;color:#1E293B}
@@ -1072,7 +1158,7 @@ const STYLES = `
 .is-3d-arch{transform-style:preserve-3d;transition:transform 0.2s ease;padding:12px 10px;border-radius:24px;background:linear-gradient(180deg,rgba(225,91,116,0.72),rgba(136,19,55,0.35));border-top:4px solid #fda4af}
 .odontogram-tooth-3d{border-radius:42% 42% 28% 28%!important;background:linear-gradient(160deg,#1e293b,#0f172a)!important;color:#f8fafc!important;box-shadow:inset 0 2px 3px rgba(255,255,255,0.25),0 6px 12px rgba(0,0,0,0.45)!important}
 .odontogram-tooth-3d span,.odontogram-tooth-3d small{color:#f8fafc!important}
-.odontogram-tooth-3d:hover{transform:translateY(-2px) scale(1.03)!important;box-shadow:0 7px 12px rgba(15,23,42,0.18)!important}
+.odontogram-tooth-3d:hover{filter:brightness(1.15);box-shadow:0 7px 14px rgba(15,23,42,0.28)!important}
 
 /* Panel de Pacientes y Casos */
 .odontogram-patients-panel{width:100%;margin-top:16px;border-top:1px solid #CBD5E1;padding-top:16px}

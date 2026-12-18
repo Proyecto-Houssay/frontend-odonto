@@ -84,7 +84,7 @@ describe('UsuariosPage', () => {
     expect(screen.getByTestId('kpi-total-users').textContent).toBe('2')
 
     // Crear un nuevo usuario
-    fireEvent.click(screen.getByRole('button', { name: /\+ Nuevo Usuario/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Nuevo Usuario/i }))
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Lucas' } })
     fireEvent.change(screen.getByLabelText('Apellido'), { target: { value: 'Méndez' } })
     fireEvent.change(screen.getByLabelText('Nombre de usuario'), { target: { value: 'lmendez' } })
@@ -126,7 +126,7 @@ describe('UsuariosPage', () => {
       </MemoryRouter>
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: /\+ Nuevo Usuario/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /Nuevo Usuario/i }))
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Lucas' } })
     fireEvent.change(screen.getByLabelText('Apellido'), { target: { value: 'Méndez' } })
     fireEvent.change(screen.getByLabelText('Nombre de usuario'), { target: { value: 'lmendez' } })

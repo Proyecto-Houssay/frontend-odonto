@@ -527,7 +527,13 @@ export const FaceCheckin = ({
 
       // Si el motor local no detectó el rostro en el DNI, no alcanzó el umbral, o falta el número de DNI,
       // analizamos el rostro en vivo junto con la foto del DNI usando Gemini Vision en el backend.
-      if ((!verifiedMatch || !extractedDni) && lastLiveCanvas && activeToken) {
+      if (
+        (!verifiedMatch || !extractedDni) &&
+        lastLiveCanvas &&
+        activeToken &&
+        activeRole !== 'PACIENTE' &&
+        activeRole !== 'RECEPCIONISTA'
+      ) {
         setStatus('Analizando el rostro en vivo junto al DNI cargado…')
         try {
           const dniDataUrl = baseRefCanvas.toDataURL('image/jpeg', 0.88)
@@ -599,17 +605,20 @@ export const FaceCheckin = ({
       let matchedPatient: CheckinPatient | undefined
 
       if (activeRole === 'PACIENTE') {
-        if (initialPatient && (!normalizedDni || initialPatient.dni.replace(/\D/g, '') === normalizedDni)) {
-          matchedPatient = initialPatient
-        } else {
+        let profileToCheck: CheckinPatient | null | undefined = initialPatient
+        if (!profileToCheck) {
           try {
-            const ownProfile = await apiRequest<CheckinPatient>('/portal-paciente/perfil', { token: activeToken })
-            if (!normalizedDni || ownProfile.dni.replace(/\D/g, '') === normalizedDni) {
-              matchedPatient = ownProfile
-            }
+            profileToCheck = await apiRequest<CheckinPatient>('/portal-paciente/perfil', { token: activeToken })
           } catch (failure) {
             if (!(failure instanceof ApiError && failure.status === 404)) throw failure
           }
+        }
+        if (profileToCheck) {
+          if (normalizedDni && profileToCheck.dni.replace(/\D/g, '') !== normalizedDni) {
+            setError('El DNI ingresado o detectado no coincide con tu perfil de paciente.')
+            return
+          }
+          matchedPatient = profileToCheck
         }
       } else {
         const list =
@@ -639,7 +648,7 @@ export const FaceCheckin = ({
               : initialPatient?.apellido || 'Verificado'
 
         matchedPatient = {
-          id: initialPatient?.id || 1,
+          id: initialPatient?.id ?? 0,
           nombre: holderFirstName,
           apellido: holderLastName,
           dni: normalizedDni || initialPatient?.dni || 'Validado',
@@ -1053,15 +1062,17 @@ export const FaceCheckin = ({
                   Abrir mi odontograma
                 </Link>
               </>
-            ) : (
+            ) : authContext?.session?.role === 'ODONTOLOGO' ? (
               <>
-                <Link
-                  to={`/pacientes/${patient.id}/odontograma`}
-                  className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700"
-                >
-                  <Stethoscope aria-hidden="true" className="h-4 w-4" />
-                  Abrir odontograma del paciente
-                </Link>
+                {!isExternalDni && patient.id > 0 && (
+                  <Link
+                    to={`/pacientes/${patient.id}/odontograma`}
+                    className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700"
+                  >
+                    <Stethoscope aria-hidden="true" className="h-4 w-4" />
+                    Abrir odontograma del paciente
+                  </Link>
+                )}
                 <Link
                   to="/historias-clinicas"
                   className="inline-flex items-center gap-2 rounded-lg border-2 border-emerald-600 bg-white px-4 py-2 text-sm font-bold text-emerald-950 hover:bg-emerald-100 dark:bg-slate-900 dark:text-emerald-300 dark:hover:bg-slate-800"
@@ -1070,7 +1081,7 @@ export const FaceCheckin = ({
                   Ver historias clínicas
                 </Link>
               </>
-            )}
+            ) : null}
             <button
               type="button"
               onClick={reset}

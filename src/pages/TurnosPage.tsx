@@ -1,8 +1,9 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+﻿import { useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   Activity, ArrowLeft, ArrowRight, BellPlus, CalendarDays, Check, Clock3,
   ExternalLink, Sparkles, Stethoscope, Video, X,
 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { AuthContext } from '../auth/context'
 import { roleFromToken } from '../auth/role'
 
@@ -226,17 +227,33 @@ export function TurnosPage({ token }: { token?: string } = {}) {
   }, [calendarMonth])
   const visibleAppointments = useMemo(() => appointments.filter((appointment) =>
     appointment.fecha === selectedDay,
-  ).sort((a, b) => a.hora.localeCompare(b.hora)), [appointments, selectedDay, dentistFilter])
+  ).sort((a, b) => a.hora.localeCompare(b.hora)), [appointments, selectedDay])
+
+  const [dentistMatchMissing, setDentistMatchMissing] = useState(false)
 
   useEffect(() => {
     if (isDentist && dentists.length > 0 && dentistFilter === 'all') {
-      const me = dentists.find(d =>
-        auth?.session?.username && (
-          (d.apellido && auth.session.username.toLowerCase().includes(d.apellido.toLowerCase())) ||
-          (d.nombre && auth.session.username.toLowerCase().includes(d.nombre.toLowerCase()))
-        )
-      )
-      if (me) setDentistFilter(String(me.id))
+      const uname = auth?.session?.username?.trim().toLowerCase()
+      const me = uname
+        ? dentists.find(
+            (d) =>
+              ((d as { email?: string }).email && (d as { email?: string }).email!.toLowerCase() === uname) ||
+              ((d as { username?: string }).username && (d as { username?: string }).username!.toLowerCase() === uname),
+          ) ??
+          dentists.find(
+            (d) =>
+              (d.apellido && uname.includes(d.apellido.toLowerCase())) ||
+              (d.nombre && uname.includes(d.nombre.toLowerCase())),
+          )
+        : undefined
+      if (me) {
+        setDentistFilter(String(me.id))
+        setDentistMatchMissing(false)
+      } else {
+        setDentistMatchMissing(true)
+      }
+    } else {
+      setDentistMatchMissing(false)
     }
   }, [isDentist, dentists, auth?.session?.username, dentistFilter])
 
@@ -255,8 +272,8 @@ export function TurnosPage({ token }: { token?: string } = {}) {
 
   const slotsWithStatus = useMemo(() => {
     return dayClinicHours.map(slot => {
-      const app = visibleAppointments.find(a => a.hora.startsWith(slot))
-      return { slot, appointment: app, isDado: Boolean(app) }
+      const apps = visibleAppointments.filter(a => a.hora.startsWith(slot))
+      return { slot, appointments: apps, isDado: apps.length > 0 }
     })
   }, [dayClinicHours, visibleAppointments])
   const upcomingCount = appointments.filter((appointment) => appointment.fecha >= dateKey(new Date()) && !(appointment.estado || '').toLowerCase().includes('cancel')).length
@@ -412,6 +429,9 @@ export function TurnosPage({ token }: { token?: string } = {}) {
 
   const updateAppointmentStatus = async (appointment: Appointment, nuevoEstado: 'CONFIRMADO' | 'EN_ESPERA' | 'RECHAZADO') => {
     const activeBearer = token || authToken()
+    const previousEstado = appointment.estado
+    setAppointmentError('')
+    setAppointmentSuccess('')
     setAppointments((prev) =>
       prev.map((item) => (item.id === appointment.id ? { ...item, estado: nuevoEstado } : item))
     )
@@ -425,33 +445,43 @@ export function TurnosPage({ token }: { token?: string } = {}) {
         },
         body: JSON.stringify({ estado: nuevoEstado }),
       })
-      if (!response.ok && appointment.paciente?.id && appointment.odontologo?.id) {
-        await fetch(`/api/turnos/${appointment.id}`, {
-          method: 'PUT',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-            ...(activeBearer ? { Authorization: `Bearer ${activeBearer.replace(/^Bearer\s+/i, '')}` } : {}),
-          },
-          body: JSON.stringify({
-            fecha: appointment.fecha,
-            hora: appointment.hora,
-            motivo: appointment.motivo || 'Consulta odontológica',
-            estado: nuevoEstado,
-            pacienteId: appointment.paciente.id,
-            odontologoId: appointment.odontologo.id,
-          }),
-        })
+      if (!response.ok) {
+        if (appointment.paciente?.id && appointment.odontologo?.id) {
+          const fallbackRes = await fetch(`/api/turnos/${appointment.id}`, {
+            method: 'PUT',
+            headers: {
+              Accept: 'application/json',
+              'Content-Type': 'application/json',
+              ...(activeBearer ? { Authorization: `Bearer ${activeBearer.replace(/^Bearer\s+/i, '')}` } : {}),
+            },
+            body: JSON.stringify({
+              fecha: appointment.fecha,
+              hora: appointment.hora,
+              motivo: appointment.motivo || 'Consulta odontológica',
+              estado: nuevoEstado,
+              pacienteId: appointment.paciente.id,
+              odontologoId: appointment.odontologo.id,
+            }),
+          })
+          if (!fallbackRes.ok) {
+            throw new Error(`No se pudo actualizar el estado del turno #${appointment.id} (HTTP ${fallbackRes.status}).`)
+          }
+        } else {
+          throw new Error(`No se pudo actualizar el estado del turno #${appointment.id} (HTTP ${response.status}).`)
+        }
       }
       setAppointmentSuccess(`Estado del turno #${appointment.id} actualizado a ${nuevoEstado}.`)
-    } catch {
-      // Optimistic state update remains visible in session
+    } catch (err) {
+      setAppointments((prev) =>
+        prev.map((item) => (item.id === appointment.id ? { ...item, estado: previousEstado } : item))
+      )
+      setAppointmentError(err instanceof Error ? err.message : `No se pudo actualizar el estado del turno #${appointment.id}.`)
     }
   }
 
   return (
     <div className="space-y-6 pb-8">
-      <header className="flex flex-col gap-4 rounded-2xl border-2 border-[#B8AE99] bg-[#FAF5E8] p-5 shadow-sm lg:flex-row lg:items-end lg:justify-between">
+      <header className="flex flex-col gap-4 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm lg:flex-row lg:items-end lg:justify-between">
         <div>
           <div className="mb-2 flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-teal-800">
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-teal-100 text-teal-800">
@@ -472,14 +502,20 @@ export function TurnosPage({ token }: { token?: string } = {}) {
           >
             <CalendarDays size={17} /> Nuevo turno presencial
           </button>
-          <a
-            href="/teletriaje"
+          <Link
+            to="/teletriaje"
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-teal-800"
           >
             <Video size={17} /> Solicitar teleconsulta <ArrowRight size={16} />
-          </a>
+          </Link>
         </div>
       </header>
+
+      {dentistMatchMissing && (
+        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-2.5 text-xs font-medium text-amber-900">
+          No pudimos vincular tu usuario con un odontólogo específico; se muestra la agenda general de la clínica.
+        </div>
+      )}
 
       {bookingSuccess && (
         <div role="status" className="rounded-xl border-2 border-emerald-500 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-950">
@@ -495,7 +531,7 @@ export function TurnosPage({ token }: { token?: string } = {}) {
         <form
           ref={appointmentFormRef}
           onSubmit={(event) => void createAppointment(event)}
-          className="grid gap-4 rounded-2xl border-2 border-[#B8AE99] bg-[#FAF5E8] p-5 shadow-md sm:grid-cols-2"
+          className="grid gap-4 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-md sm:grid-cols-2"
         >
           <h2 className="text-lg font-extrabold text-slate-950 sm:col-span-2">Registrar turno presencial</h2>
           <label className="grid gap-1 text-sm font-bold text-slate-900">
@@ -594,8 +630,8 @@ export function TurnosPage({ token }: { token?: string } = {}) {
       </section>
 
       <div className="grid grid-cols-1 items-start gap-5">
-        <section className="min-w-0 overflow-hidden rounded-2xl border-2 border-[#B8AE99] bg-[#FAF5E8] shadow-md">
-          <div className="flex flex-col gap-4 border-b-2 border-[#B8AE99] bg-[#F2E9D8] p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <section className="min-w-0 overflow-hidden rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-md">
+          <div className="flex flex-col gap-4 border-b-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <div>
               <p className="text-xs font-extrabold uppercase tracking-wider text-teal-900">
                 Vista {viewMode === 'month' ? 'mensual' : 'semanal'}
@@ -611,7 +647,7 @@ export function TurnosPage({ token }: { token?: string } = {}) {
                 <select
                   value={dentistFilter}
                   onChange={(event) => setDentistFilter(event.target.value)}
-                  className="max-w-52 rounded-lg border-2 border-[#B8AE99] bg-white py-2 pl-9 pr-3 text-sm font-bold text-slate-900 outline-none focus:border-teal-700"
+                  className="max-w-52 rounded-lg border-2 border-slate-200 dark:border-slate-800 bg-white py-2 pl-9 pr-3 text-sm font-bold text-slate-900 outline-none focus:border-teal-700"
                 >
                   <option value="all">Todo el equipo</option>
                   {dentists.map((dentist) => (
@@ -621,7 +657,7 @@ export function TurnosPage({ token }: { token?: string } = {}) {
                   ))}
                 </select>
               </label>
-              <div role="group" aria-label="Vista de agenda" className="flex rounded-lg border-2 border-[#B8AE99] bg-white p-0.5">
+              <div role="group" aria-label="Vista de agenda" className="flex rounded-lg border-2 border-slate-200 dark:border-slate-800 bg-white p-0.5">
                 <button
                   type="button"
                   aria-pressed={viewMode === 'week'}
@@ -650,7 +686,7 @@ export function TurnosPage({ token }: { token?: string } = {}) {
                   Mes
                 </button>
               </div>
-              <div className="flex rounded-lg border-2 border-[#B8AE99] bg-white p-0.5">
+              <div className="flex rounded-lg border-2 border-slate-200 dark:border-slate-800 bg-white p-0.5">
                 <button
                   onClick={() => jumpPeriod(-1)}
                   aria-label="Período anterior"
@@ -681,9 +717,9 @@ export function TurnosPage({ token }: { token?: string } = {}) {
           </div>
 
           {viewMode === 'month' && (
-            <div className="grid grid-cols-7 border-b-2 border-[#B8AE99] bg-[#EBE1CC]">
+            <div className="grid grid-cols-7 border-b-2 border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800/80">
               {weekdays.map((day) => (
-                <span key={day} className="border-r border-[#B8AE99] px-1 py-2.5 text-center text-xs font-extrabold uppercase text-slate-900 last:border-r-0">
+                <span key={day} className="border-r border-slate-200 dark:border-slate-800 px-1 py-2.5 text-center text-xs font-extrabold uppercase text-slate-900 last:border-r-0">
                   {day}
                 </span>
               ))}
@@ -691,7 +727,7 @@ export function TurnosPage({ token }: { token?: string } = {}) {
           )}
 
           {/* Grilla de días con divisiones pronunciadas sobre fondo Blanco Hueso */}
-          <div className="grid grid-cols-7 border-b-2 border-[#B8AE99] bg-[#FAF5E8]">
+          <div className="grid grid-cols-7 border-b-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
             {(viewMode === 'month' ? monthDays : weekDays).map((day, index) => {
               const key = dateKey(day)
               const isSelected = key === selectedDay
@@ -712,10 +748,10 @@ export function TurnosPage({ token }: { token?: string } = {}) {
                   aria-pressed={isSelected}
                   className={`relative flex ${
                     viewMode === 'month' ? 'min-h-[78px]' : 'min-h-[96px]'
-                  } flex-col items-center justify-center gap-1.5 border-r-2 border-b-2 border-[#B8AE99] px-1.5 py-2 transition last:border-r-0 ${
+                  } flex-col items-center justify-center gap-1.5 border-r-2 border-b-2 border-slate-200 dark:border-slate-800 px-1.5 py-2 transition last:border-r-0 ${
                     isSelected
                       ? 'bg-teal-100/90 ring-2 ring-inset ring-teal-700'
-                      : 'bg-[#FAF5E8] hover:bg-[#EFE6D2]'
+                      : 'bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800/70'
                   } ${viewMode === 'month' && !dayIsInMonth ? 'opacity-50' : ''}`}
                 >
                   <span className={`text-xs font-extrabold uppercase tracking-wider ${isSelected ? 'text-teal-950' : 'text-slate-800'}`}>
@@ -745,7 +781,7 @@ export function TurnosPage({ token }: { token?: string } = {}) {
           </div>
 
           <div className="px-4 pb-5 pt-4 sm:px-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#C8BCA6] pb-3">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-200 dark:border-slate-800 pb-3">
               <div>
                 <h3 className="text-lg font-extrabold capitalize text-slate-950">{dayLabel}</h3>
                 <p className="text-xs font-bold text-slate-700">
@@ -763,7 +799,7 @@ export function TurnosPage({ token }: { token?: string } = {}) {
                 </button>
                 <button
                   onClick={() => void loadAgenda()}
-                  className="rounded-lg border-2 border-[#B8AE99] bg-white p-2 text-slate-800 hover:bg-slate-100 hover:text-teal-800"
+                  className="rounded-lg border-2 border-slate-200 dark:border-slate-800 bg-white p-2 text-slate-800 hover:bg-slate-100 hover:text-teal-800"
                   aria-label="Actualizar agenda"
                 >
                   <Activity size={16} />
@@ -806,7 +842,7 @@ export function TurnosPage({ token }: { token?: string } = {}) {
             {loading ? (
               <div className="space-y-3">
                 {[1, 2, 3].map((item) => (
-                  <div key={item} className="h-[72px] animate-pulse rounded-xl bg-[#E8DEC6]" />
+                  <div key={item} className="h-[72px] animate-pulse rounded-xl bg-slate-200 dark:bg-slate-800" />
                 ))}
               </div>
             ) : loadError ? (
@@ -820,7 +856,7 @@ export function TurnosPage({ token }: { token?: string } = {}) {
             ) : (
               <div className="space-y-3">
                 {slotsWithStatus.length > 0 && (
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-[#C8BCA6] pb-3">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
                     <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtro de horarios del día">
                       <button
                         type="button"
@@ -828,7 +864,7 @@ export function TurnosPage({ token }: { token?: string } = {}) {
                         className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
                           scheduleFilter === 'all'
                             ? 'bg-teal-800 text-white shadow-xs'
-                            : 'bg-white border border-[#B8AE99] text-slate-800 hover:bg-teal-50'
+                            : 'bg-white border border-slate-200 dark:border-slate-800 text-slate-800 hover:bg-teal-50'
                         }`}
                       >
                         Todos los horarios ({slotsWithStatus.length})
@@ -839,7 +875,7 @@ export function TurnosPage({ token }: { token?: string } = {}) {
                         className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
                           scheduleFilter === 'assigned'
                             ? 'bg-blue-700 text-white shadow-xs'
-                            : 'bg-white border border-[#B8AE99] text-slate-800 hover:bg-blue-50'
+                            : 'bg-white border border-slate-200 dark:border-slate-800 text-slate-800 hover:bg-blue-50'
                         }`}
                       >
                         Turnos dados ({visibleAppointments.length})
@@ -850,7 +886,7 @@ export function TurnosPage({ token }: { token?: string } = {}) {
                         className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
                           scheduleFilter === 'free'
                             ? 'bg-emerald-700 text-white shadow-xs'
-                            : 'bg-white border border-[#B8AE99] text-slate-800 hover:bg-emerald-50'
+                            : 'bg-white border border-slate-200 dark:border-slate-800 text-slate-800 hover:bg-emerald-50'
                         }`}
                       >
                         Horarios disponibles ({slotsWithStatus.filter(s => !s.isDado).length})
@@ -872,7 +908,7 @@ export function TurnosPage({ token }: { token?: string } = {}) {
                         )}`}
                       >
                         <div className="flex gap-3 sm:gap-4">
-                          <div className="w-16 shrink-0 border-r-2 border-[#B8AE99] pr-3 pt-0.5 text-right">
+                          <div className="w-16 shrink-0 border-r-2 border-slate-200 dark:border-slate-800 pr-3 pt-0.5 text-right">
                             <span className="text-base font-extrabold text-slate-950">{appointment.hora.slice(0, 5)}</span>
                             <span className="mt-0.5 block text-xs font-bold text-slate-700">30 min</span>
                           </div>
@@ -970,8 +1006,8 @@ export function TurnosPage({ token }: { token?: string } = {}) {
                       </article>
                     ))
                   ) : (
-                    <div className="rounded-xl border-2 border-dashed border-[#B8AE99] bg-[#F2E9D8]/70 px-4 py-10 text-center">
-                      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-[#B8AE99] bg-[#FAF5E8] text-teal-800">
+                    <div className="rounded-xl border-2 border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 px-4 py-10 text-center">
+                      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-teal-800">
                         <CalendarDays size={22} />
                       </div>
                       <h4 className="mt-3 text-base font-extrabold text-slate-950">No hay turnos dados para este día</h4>
@@ -1015,13 +1051,13 @@ export function TurnosPage({ token }: { token?: string } = {}) {
                       </div>
                     ))
                   ) : (
-                    <div className="rounded-xl border-2 border-dashed border-[#B8AE99] bg-[#F2E9D8]/70 px-4 py-10 text-center">
+                    <div className="rounded-xl border-2 border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 px-4 py-10 text-center">
                       <p className="font-extrabold text-slate-900">Todos los horarios de este día están ocupados.</p>
                     </div>
                   )
                 ) : (
                   slotsWithStatus.length ? (
-                    slotsWithStatus.map(({ slot, appointment, isDado }) => isDado && appointment ? (
+                    slotsWithStatus.flatMap(({ slot, appointments: slotApps, isDado }) => isDado ? slotApps.map((appointment) => (
                       <article
                         key={appointment.id}
                         className={`group flex flex-col gap-3 rounded-xl border-2 p-4 shadow-xs transition sm:flex-row sm:items-center sm:justify-between ${appointmentCardAccent(
@@ -1029,7 +1065,7 @@ export function TurnosPage({ token }: { token?: string } = {}) {
                         )}`}
                       >
                         <div className="flex gap-3 sm:gap-4">
-                          <div className="w-16 shrink-0 border-r-2 border-[#B8AE99] pr-3 pt-0.5 text-right">
+                          <div className="w-16 shrink-0 border-r-2 border-slate-200 dark:border-slate-800 pr-3 pt-0.5 text-right">
                             <span className="text-base font-extrabold text-slate-950">{appointment.hora.slice(0, 5)}</span>
                             <span className="mt-0.5 block text-xs font-bold text-slate-700">30 min</span>
                           </div>
@@ -1125,7 +1161,7 @@ export function TurnosPage({ token }: { token?: string } = {}) {
                           </span>
                         </div>
                       </article>
-                    ) : (
+                    )) : (
                       <div key={slot} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border-2 border-dashed border-teal-600 bg-teal-50/50 p-4 transition hover:bg-teal-50">
                         <div className="flex items-center gap-3 sm:gap-4">
                           <div className="w-16 shrink-0 border-r-2 border-teal-300 pr-3 text-right">
@@ -1158,8 +1194,8 @@ export function TurnosPage({ token }: { token?: string } = {}) {
                       </div>
                     ))
                   ) : (
-                    <div className="rounded-xl border-2 border-dashed border-[#B8AE99] bg-[#F2E9D8]/70 px-4 py-10 text-center">
-                      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-[#B8AE99] bg-[#FAF5E8] text-teal-800">
+                    <div className="rounded-xl border-2 border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 px-4 py-10 text-center">
+                      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-teal-800">
                         <CalendarDays size={22} />
                       </div>
                       <h4 className="mt-3 text-base font-extrabold text-slate-950">Agenda libre para este día</h4>
@@ -1173,7 +1209,7 @@ export function TurnosPage({ token }: { token?: string } = {}) {
                 )}
               </div>
             )}
-            <div className="mt-5 flex items-start gap-2 rounded-lg border border-[#B8AE99] bg-[#F2E9D8] px-3.5 py-2.5 text-xs font-bold leading-5 text-slate-800">
+            <div className="mt-5 flex items-start gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 px-3.5 py-2.5 text-xs font-bold leading-5 text-slate-800">
               <Check size={15} className="mt-0.5 shrink-0 text-teal-800" />
               Los cambios de disponibilidad se validan nuevamente al confirmar la reserva.
             </div>
@@ -1182,7 +1218,7 @@ export function TurnosPage({ token }: { token?: string } = {}) {
       </div>
       {selectedSlot && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="presentation">
-          <section role="dialog" aria-modal="true" aria-labelledby="booking-title" className="w-full max-w-lg rounded-2xl border-2 border-[#B8AE99] bg-[#FAF5E8] p-5 shadow-2xl">
+          <section role="dialog" aria-modal="true" aria-labelledby="booking-title" className="w-full max-w-lg rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xl">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-wide text-teal-800">Confirmación explícita</p>
@@ -1226,7 +1262,7 @@ export function TurnosPage({ token }: { token?: string } = {}) {
                   className="mt-1.5 w-full resize-y rounded-xl border-2 border-slate-400 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900 outline-none focus:border-teal-700"
                 />
               </label>
-              <label className="flex items-start gap-2 rounded-xl border-2 border-[#B8AE99] bg-[#F2E9D8] p-3 text-xs font-semibold leading-5 text-slate-900">
+              <label className="flex items-start gap-2 rounded-xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-3 text-xs font-semibold leading-5 text-slate-900">
                 <input
                   required
                   type="checkbox"
@@ -1274,7 +1310,7 @@ function SummaryCard({ icon, label, value, detail, color }: { icon: ReactNode; l
     blue: 'bg-blue-100 text-blue-900 border border-blue-300',
   }
   return (
-    <div className="rounded-2xl border-2 border-[#B8AE99] bg-[#FAF5E8] p-4 shadow-sm">
+    <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
       <div className="flex items-start justify-between">
         <div>
           <p className="text-xs font-extrabold uppercase tracking-wide text-slate-800">{label}</p>

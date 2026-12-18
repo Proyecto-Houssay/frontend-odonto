@@ -95,6 +95,11 @@ type PersonalFormState = {
 
 const CARGOS_PERSONAL: Array<{ value: CargoPersonal; label: string }> = [
   { value: 'RECEPCIONISTA', label: 'Recepcionista' },
+  { value: 'ASISTENTE_DENTAL', label: 'Asistente Dental' },
+  { value: 'SECRETARIO', label: 'Secretario/a' },
+  { value: 'ADMINISTRATIVO', label: 'Administrativo/a' },
+  { value: 'MANTENIMIENTO', label: 'Mantenimiento' },
+  { value: 'LABORATORIO', label: 'Mecánico Dental / Laboratorio' },
 ]
 
 const CARGO_LABELS: Record<string, string> = {
@@ -158,7 +163,7 @@ const EMPTY_FORM: PersonalFormState = {
 export const PersonalPage: React.FC = () => {
   const { session } = useAuth()
   const token = session?.token || ''
-  const isAdmin = !session?.role || session.role === 'ADMINISTRADOR'
+  const isAdmin = session?.role === 'ADMINISTRADOR'
 
   const [activeTab, setActiveTab] = useState<'DIRECTORIO' | 'PERSONAL'>('DIRECTORIO')
 
@@ -372,6 +377,16 @@ export const PersonalPage: React.FC = () => {
     setSaving(true)
     setError('')
     setNotice('')
+
+    if (
+      editingId === null &&
+      form.cargo !== 'ODONTOLOGO' &&
+      ((form.username.trim() && !form.password) || (!form.username.trim() && form.password))
+    ) {
+      setError('Para crear credenciales de acceso debés completar tanto el usuario como la contraseña.')
+      setSaving(false)
+      return
+    }
 
     try {
       if (editingId === null && form.cargo === 'ODONTOLOGO') {
@@ -942,6 +957,7 @@ export const PersonalPage: React.FC = () => {
                       <input
                         id="personal-email"
                         type="email"
+                        required={Boolean(editingId === null && (form.username.trim() || form.password))}
                         value={form.email}
                         onChange={e => setForm({ ...form, email: e.target.value })}
                         placeholder="lgomez@novadent.com"

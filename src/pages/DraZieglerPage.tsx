@@ -46,7 +46,7 @@ export function DraZieglerPage({ token }: { token: string }) {
         setStatus(res)
         setStatusError('')
       })
-      .catch(() => setStatusError(''))
+      .catch(reason => setStatusError(reason instanceof Error ? reason.message : 'No se pudo verificar el estado del servicio de IA.'))
   }, [token])
 
   function selectFile(event: ChangeEvent<HTMLInputElement>) {

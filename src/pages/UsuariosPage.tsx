@@ -105,7 +105,7 @@ const ROLE_PERMISSIONS_MATRIX: Array<{
       'Apertura y cierre de sesiones en historias clínicas, diagnósticos y tratamientos',
       'Edición de odontograma clínico con firma digital y presupuesto',
       'Revisión de reportes de seguimiento dental y validación de prioridad en teletriaje',
-      'Uso del Copiloto Clínico IA y analizador radiográfico Dr. Annie',
+      'Uso del Copiloto Clínico IA (Centro Inteligente) y Dra. Ziegler / Dr. Annie',
     ],
   },
   {
@@ -115,8 +115,8 @@ const ROLE_PERMISSIONS_MATRIX: Array<{
     permissions: [
       'Admisión, alta y actualización de fichas de pacientes',
       'Programación, reprogramación y control de agenda de turnos',
-      'Consulta de directorio de odontólogos, especialidades y odontograma en modo lectura',
-      'Reserva de citas en teletriaje y uso del Asistente de Recepción IA',
+      'Consulta de directorio de odontólogos y especialidades',
+      'Reserva de citas en teletriaje y uso del Asistente IA (Chatbot)',
     ],
   },
   {
@@ -428,7 +428,7 @@ export const UsuariosPage: React.FC = () => {
             className="inline-flex items-center gap-2 bg-purple-600 hover:bg-purple-700 text-white font-semibold px-4 py-2.5 rounded-xl shadow-xs transition-colors"
           >
             <Plus className="w-5 h-5" />
-            + Nuevo Usuario
+            Nuevo Usuario
           </button>
         </div>
       </div>

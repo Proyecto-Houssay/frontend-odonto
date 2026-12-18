@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { TurnosPage } from './TurnosPage'
 
 const response = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, text: async () => JSON.stringify(body), json: async () => body }) as Response
@@ -25,7 +26,7 @@ describe('staff appointments', () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks() })
 
   it('renders a real weekly agenda with patient and dentist from the backend', async () => {
-    render(<TurnosPage token="staff-token" />)
+    render(<MemoryRouter><TurnosPage token="staff-token" /></MemoryRouter>)
     expect(await screen.findByText('Ana Nieto')).not.toBeNull()
     expect(screen.getByText(/Martín Sánchez/)).not.toBeNull()
     expect(screen.getByText(/Control/)).not.toBeNull()
@@ -34,7 +35,7 @@ describe('staff appointments', () => {
   })
 
   it('creates an appointment using selected real patient and dentist IDs', async () => {
-    render(<TurnosPage token="staff-token" />)
+    render(<MemoryRouter><TurnosPage token="staff-token" /></MemoryRouter>)
     fireEvent.click(await screen.findByRole('button', { name: 'Nuevo turno presencial' }))
     expect(await screen.findByRole('option', { name: 'Ana Nieto' })).not.toBeNull()
     expect(await screen.findByRole('option', { name: 'Martín Sánchez' })).not.toBeNull()
@@ -49,7 +50,7 @@ describe('staff appointments', () => {
   })
 
   it('loads patients and allows assigning an appointment when clicking "+ Asignar turno" on a free slot', async () => {
-    render(<TurnosPage token="staff-token" />)
+    render(<MemoryRouter><TurnosPage token="staff-token" /></MemoryRouter>)
     const assignButtons = await screen.findAllByRole('button', { name: '+ Asignar turno' })
     fireEvent.click(assignButtons[0])
     expect(await screen.findByRole('option', { name: 'Ana Nieto' })).not.toBeNull()
@@ -58,7 +59,7 @@ describe('staff appointments', () => {
   })
 
   it('advances from January 31 to February without overflowing into March', async () => {
-    render(<TurnosPage token="staff-token" />)
+    render(<MemoryRouter><TurnosPage token="staff-token" /></MemoryRouter>)
     fireEvent.click(await screen.findByRole('button', { name: 'Mes' }))
     fireEvent.click(screen.getByRole('button', { name: 'Nuevo turno presencial' }))
     expect(await screen.findByRole('option', { name: 'Ana Nieto' })).not.toBeNull()

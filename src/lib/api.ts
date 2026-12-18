@@ -1,5 +1,11 @@
 export const API_BASE_URL = '/api'
 
+let unauthorizedHandler: (() => void) | null = null
+
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  unauthorizedHandler = handler
+}
+
 type ApiRequestOptions = {
   method?: string
   token?: string
@@ -54,7 +60,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     })
   } catch (failure) {
     if (failure instanceof DOMException && failure.name === 'AbortError') throw failure
-    throw new Error('No se pudo conectar con el backend. Revisá que Spring Boot esté iniciado en el puerto 8080.')
+    throw new Error('No se pudo conectar con el servidor. Verificá que el backend esté en funcionamiento.')
   }
 
   const raw = await response.text()
@@ -67,6 +73,9 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     }
   }
   if (!response.ok) {
+    if (response.status === 401 && token && unauthorizedHandler) {
+      unauthorizedHandler()
+    }
     const code = payload && typeof payload === 'object' && 'code' in payload && typeof payload.code === 'string'
       ? payload.code : undefined
     throw new ApiError(readMessage(payload, response.status), response.status, code)

@@ -5,7 +5,6 @@ import {
   BarChart3,
   CalendarDays,
   Camera,
-  CheckCircle2,
   ClipboardCheck,
   ClipboardList,
   MessageCircle,
@@ -23,7 +22,7 @@ import { apiRequest } from '../lib/api'
 type StaffRole = Exclude<UserRole, 'PACIENTE'>
 type Shortcut = { title: string; action: string; description: string; to: string; icon: typeof Users }
 type ModuleItem = { label: string; to: string; icon: typeof Users }
-type Dashboard = { eyebrow: string; title: string; description: string; shortcuts: Shortcut[]; focus: string[]; modulesByRole: ModuleItem[] }
+type Dashboard = { eyebrow: string; title: string; description: string; shortcuts: Shortcut[]; modulesByRole: ModuleItem[] }
 type Patient = { id: number; nombre: string; apellido: string; dni: string }
 type Appointment = { id: number; fecha: string; hora: string; motivo: string; estado: string; paciente?: { nombre: string; apellido: string }; odontologo?: { id?: number; nombre: string; apellido: string } }
 type Dentist = { id: number; nombre?: string; apellido?: string; email?: string; activo: boolean }
@@ -54,7 +53,6 @@ const DASHBOARDS: Record<StaffRole, Dashboard> = {
       { title: 'Gestión de Usuarios', action: 'Administrar cuentas', description: 'Controlá roles, accesos y cuentas activas del sistema.', to: '/usuarios', icon: UserRoundCog },
       { title: 'Informes operativos', action: 'Ver informes', description: 'Revisá métricas e informes operativos del consultorio.', to: '/informes', icon: BarChart3 },
     ],
-    focus: ['Administrar plantel de odontólogos y especialidades', 'Gestionar personal administrativo y directorio', 'Supervisar cuentas de usuario e informes operativos'],
     modulesByRole: [
       { label: 'Equipo de Odontólogos', to: '/odontologos', icon: Stethoscope },
       { label: 'Personal y Directorio', to: '/personal', icon: Users },
@@ -73,7 +71,6 @@ const DASHBOARDS: Record<StaffRole, Dashboard> = {
       { title: 'Odontograma', action: 'Abrir odontograma', description: 'Registrá y consultá hallazgos por pieza dental.', to: '/odontograma', icon: ClipboardList },
       { title: 'Seguimiento', action: 'Revisar reportes', description: 'Leé las observaciones del paciente y dejá tu revisión.', to: '/seguimiento', icon: ClipboardCheck },
     ],
-    focus: ['Revisar las observaciones pendientes de pacientes', 'Actualizar el odontograma clínico y evoluciones', 'Consultar las fichas antes de cada atención'],
     modulesByRole: [
       { label: 'Agenda de turnos', to: '/turnos', icon: CalendarDays },
       { label: 'Historias clínicas', to: '/historias-clinicas', icon: ClipboardList },
@@ -93,7 +90,6 @@ const DASHBOARDS: Record<StaffRole, Dashboard> = {
       { title: 'Equipo de Odontólogos', action: 'Ver profesionales', description: 'Consultá matrículas y especialidades activas.', to: '/odontologos', icon: Stethoscope },
       { title: 'Teletriaje', action: 'Ver solicitudes', description: 'Gestioná reservas y prioridades en cola.', to: '/teletriaje', icon: Video },
     ],
-    focus: ['Registrar pacientes nuevos y validar cobertura', 'Mantener al día los datos de contacto y turnos', 'Preparar la información para el equipo clínico'],
     modulesByRole: [
       { label: 'Pacientes', to: '/pacientes', icon: Users },
       { label: 'Agenda de turnos', to: '/turnos', icon: CalendarDays },
@@ -125,7 +121,10 @@ export function DashboardHome({ role, token = '' }: { role: UserRole | null; tok
   const [partialError, setPartialError] = useState(false)
 
   useEffect(() => {
-    if (!token || !role || role === 'PACIENTE') return
+    if (!token || !role || role === 'PACIENTE') {
+      setLoading(false)
+      return
+    }
     let active = true
     const controller = new AbortController()
     async function load() {
@@ -169,24 +168,32 @@ export function DashboardHome({ role, token = '' }: { role: UserRole | null; tok
   const dashboard = DASHBOARDS[role]
   const today = localDate()
   const todayLabel = formattedTodayLabel()
-  const currentDentist = dentists.find(d =>
-    Boolean(
-      session?.username &&
-        ((d.email && d.email.toLowerCase() === session.username.toLowerCase()) ||
-          (d.nombre && d.nombre.toLowerCase().includes(session.username.toLowerCase())) ||
-          (d.apellido && session.username.toLowerCase().includes(d.apellido.toLowerCase())))
+  const currentDentist = (() => {
+    const uname = session?.username?.trim().toLowerCase()
+    if (!uname) return undefined
+    return (
+      dentists.find(
+        (d) =>
+          (d.email && d.email.toLowerCase() === uname) ||
+          ((d as { username?: string }).username && (d as { username?: string }).username!.toLowerCase() === uname),
+      ) ??
+      dentists.find(
+        (d) =>
+          (d.nombre && d.nombre.toLowerCase().includes(uname)) ||
+          (d.apellido && uname.includes(d.apellido.toLowerCase())),
+      )
     )
-  )
+  })()
   const dentistAppointments = currentDentist
     ? appointments.filter(item => item.odontologo?.id === currentDentist.id)
     : appointments
   const todayAppointments = (role === 'ODONTOLOGO' && currentDentist ? dentistAppointments : appointments)
     .filter(item => item.fecha === today && item.estado !== 'CANCELADO')
     .sort((a, b) => a.hora.localeCompare(b.hora))
-  const upcomingAppointments = (role === 'ODONTOLOGO' && currentDentist ? dentistAppointments : appointments)
+  const allUpcomingAppointments = (role === 'ODONTOLOGO' && currentDentist ? dentistAppointments : appointments)
     .filter(item => item.fecha >= today && item.estado !== 'CANCELADO')
     .sort((a, b) => `${a.fecha}${a.hora}`.localeCompare(`${b.fecha}${b.hora}`))
-    .slice(0, 8)
+  const upcomingAppointments = allUpcomingAppointments.slice(0, 8)
   const activeTreatments = treatments.filter(item => item.estado !== 'COMPLETADO' && item.estado !== 'CANCELADO')
 
   const metrics =
@@ -202,7 +209,7 @@ export function DashboardHome({ role, token = '' }: { role: UserRole | null; tok
             { label: 'Pacientes de la clínica', value: patients.length, icon: Users, testId: 'metric-patients' },
             { label: 'Turnos hoy', value: todayAppointments.length, icon: CalendarDays, testId: 'metric-appointments' },
             { label: 'Tratamientos activos', value: activeTreatments.length, icon: ClipboardList, testId: 'metric-treatments' },
-            { label: 'Próximos turnos', value: upcomingAppointments.length, icon: CalendarDays, testId: 'metric-upcoming' },
+            { label: 'Próximos turnos', value: allUpcomingAppointments.length, icon: CalendarDays, testId: 'metric-upcoming' },
           ]
         : [
             { label: 'Pacientes registrados', value: patients.length, icon: Users, testId: 'metric-patients' },
@@ -290,7 +297,7 @@ export function DashboardHome({ role, token = '' }: { role: UserRole | null; tok
                 {role === 'ODONTOLOGO'
                   ? currentDentist
                     ? `Turnos asignados al profesional (${upcomingAppointments.length} agendados).`
-                    : 'Turnos programados visibles para el equipo clínico.'
+                    : 'No pudimos vincular tu usuario con un odontólogo específico; mostrando agenda general de la clínica.'
                   : 'Turnos actualizados en la agenda clínica.'}
               </p>
             </div>
@@ -333,7 +340,7 @@ export function DashboardHome({ role, token = '' }: { role: UserRole | null; tok
                             : 'rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-800'
                         }
                       >
-                        {item.estado === 'CONFIRMADO' ? 'DADO' : item.estado}
+                        {item.estado === 'CONFIRMADO' ? 'Confirmado' : item.estado}
                       </span>
                     </div>
                   </li>
@@ -342,7 +349,7 @@ export function DashboardHome({ role, token = '' }: { role: UserRole | null; tok
             )}
           </div>
 
-          {role === 'ODONTOLOGO' && (
+          {(role === 'ODONTOLOGO' || role === 'RECEPCIONISTA') && (
             <div className="mt-3 border-t border-slate-200 pt-3">
               <Link
                 to="/turnos"
@@ -479,54 +486,35 @@ export function DashboardHome({ role, token = '' }: { role: UserRole | null; tok
         </div>
       </section>
 
-      {/* Secondary operational focus & modules */}
-      <div className="grid items-start gap-4 lg:grid-cols-[1.15fr_0.85fr]">
-        <section className="card rounded-2xl border border-slate-200 bg-white/90 p-5">
-          <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
-            <ClipboardCheck aria-hidden="true" className="h-5 w-5 text-blue-700" />
-            Prioridades del día
-          </h3>
-          <p className="mt-1 text-xs text-slate-600">Actividades clave sugeridas para tu perfil.</p>
-          <ul className="mt-3.5 space-y-2">
-            {dashboard.focus.map(item => (
-              <li
-                key={item}
-                className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 text-sm font-medium text-slate-800"
-              >
-                <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="card rounded-2xl border border-slate-200 bg-white/90 p-5">
+      {/* Enabled modules */}
+      <section className="card rounded-2xl border border-slate-200 bg-white/90 p-5">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
             <CalendarDays aria-hidden="true" className="h-5 w-5 text-blue-700" />
             Módulos habilitados
           </h3>
-          <p className="mt-1 text-xs text-slate-600">Navegación directa a todas tus secciones.</p>
-          <ul className="mt-3.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
-            {dashboard.modulesByRole.map(({ label, to, icon: Icon }) => (
-              <li key={to}>
-                <Link
-                  to={to}
-                  className="group flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/75 px-3.5 py-2.5 text-sm font-semibold text-slate-900 transition-all hover:border-blue-300 hover:bg-blue-50/70"
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-blue-700" />
-                    <span className="truncate">{label}</span>
-                  </span>
-                  <ArrowRight
-                    aria-hidden="true"
-                    className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-blue-700"
-                  />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
+          <p className="text-xs text-slate-600">Navegación directa a todas tus secciones.</p>
+        </div>
+        <ul className="mt-3.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {dashboard.modulesByRole.map(({ label, to, icon: Icon }) => (
+            <li key={to}>
+              <Link
+                to={to}
+                className="group flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/75 px-3.5 py-2.5 text-sm font-semibold text-slate-900 transition-all hover:border-blue-300 hover:bg-blue-50/70"
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-blue-700" />
+                  <span className="truncate">{label}</span>
+                </span>
+                <ArrowRight
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-blue-700"
+                />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   )
 }

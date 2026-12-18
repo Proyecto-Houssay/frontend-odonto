@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   Activity, Accessibility, AlertTriangle, ArrowRight, CalendarClock, Check, CheckCircle2,
   CircleHelp, Eye, HeartHandshake, History, LoaderCircle, LockKeyhole,
@@ -80,13 +81,14 @@ export function CentroInteligentePage({ token: propToken }: { token?: string } =
     setLoading(true); setError('')
     try {
       const today = new Date()
+      const from = new Date(today); from.setDate(from.getDate() - 30)
       const until = new Date(today); until.setDate(until.getDate() + 30)
       const [patientsRes, dentistsRes, turnosRes, triageRes, teleRes] = await Promise.allSettled([
         api<Patient[]>('/pacientes'),
         api<Dentist[]>('/odontologos'),
         api<Appointment[]>('/turnos'),
         api<Triage[]>('/teletriaje/solicitudes'),
-        api<Array<{ turnoId: number; fecha: string; hora: string; estadoTurno?: string; pacienteId?: number; pacienteNombre?: string; odontologoId?: number; odontologoNombre?: string }>>(`/teletriaje/citas/agenda?desde=${dateKey(today)}&hasta=${dateKey(until)}`),
+        api<Array<{ turnoId: number; fecha: string; hora: string; estadoTurno?: string; pacienteId?: number; pacienteNombre?: string; odontologoId?: number; odontologoNombre?: string }>>(`/teletriaje/citas/agenda?desde=${dateKey(from)}&hasta=${dateKey(until)}`),
       ])
 
       const patientsData = patientsRes.status === 'fulfilled' && Array.isArray(patientsRes.value) ? patientsRes.value : []
@@ -127,7 +129,7 @@ export function CentroInteligentePage({ token: propToken }: { token?: string } =
       .catch(() => { if (alive) setSlots([]) })
       .finally(() => { if (alive) setSlotLoading(false) })
     return () => { alive = false }
-  }, [waitDentist, waitDate])
+  }, [api, waitDentist, waitDate])
 
   const today = dateKey(new Date())
   const upcoming = appointments.filter((item) => item.fecha >= today && !isCancelled(item.estado))
@@ -168,7 +170,7 @@ export function CentroInteligentePage({ token: propToken }: { token?: string } =
     { id: 'privacidad', label: 'Acceso y privacidad', icon: LockKeyhole },
   ]
 
-  return <main className={`mx-auto max-w-7xl space-y-6 p-4 md:p-8 ${largeText ? 'text-lg' : ''} ${highContrast ? 'contrast-125' : ''}`}>
+  return <main className={`mx-auto max-w-7xl space-y-6 p-4 md:p-8 ${largeText ? 'text-lg' : ''} ${highContrast ? 'contrast-125' : ''}`} style={{ fontSize: largeText ? '1.125rem' : undefined }}>
     <section className="dark-hero overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-blue-950 to-cyan-900 p-6 text-white shadow-xl md:p-8">
       <div className="flex flex-wrap items-start justify-between gap-5">
         <div className="max-w-3xl">
@@ -190,12 +192,12 @@ export function CentroInteligentePage({ token: propToken }: { token?: string } =
       {tabs.map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined} className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${tab === id ? 'bg-blue-700 text-white shadow' : 'text-slate-600 hover:bg-slate-100'}`}><Icon size={16}/>{label}</button>)}
     </nav>
 
-    {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><span>{error}</span><a href="/turnos" className="font-semibold underline">Abrir agenda</a></div>}
+    {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><span>{error}</span><Link to="/turnos" className="font-semibold underline">Abrir agenda</Link></div>}
     {loading && <div className="flex items-center gap-2 rounded-2xl bg-white p-5 text-sm text-slate-600"><LoaderCircle className="animate-spin" size={18}/> Sincronizando agenda, pacientes y teletriaje…</div>}
 
     {!loading && tab === 'resumen' && <div className="grid gap-5 lg:grid-cols-[1.3fr_0.7fr]">
       <Panel>
-        <div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-bold text-slate-900">Próximos pasos de atención</h2><p className="mt-1 text-sm text-slate-500">Agenda real de turnos comunes y teleconsultas.</p></div><a href="/turnos" className="inline-flex items-center gap-1 text-sm font-semibold text-blue-700">Ver calendario <ArrowRight size={15}/></a></div>
+        <div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-bold text-slate-900">Próximos pasos de atención</h2><p className="mt-1 text-sm text-slate-500">Agenda real de turnos comunes y teleconsultas.</p></div><Link to="/turnos" className="inline-flex items-center gap-1 text-sm font-semibold text-blue-700">Ver calendario <ArrowRight size={15}/></Link></div>
         <div className="mt-5 space-y-3">{upcoming.slice(0, 6).map((item) => <div key={`${item.telemedicina ? 'tele' : 'turno'}-${item.id}`} className="flex items-center gap-4 rounded-xl border border-slate-100 p-3"><div className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${item.telemedicina ? 'bg-violet-50 text-violet-700' : 'bg-blue-50 text-blue-700'}`}>{item.telemedicina ? <Video size={19}/> : <Stethoscope size={19}/>}</div><div className="min-w-0 flex-1"><p className="truncate font-semibold text-slate-800">{displayPerson(item.paciente)}</p><p className="truncate text-xs text-slate-500">{item.telemedicina ? 'Teleconsulta' : item.motivo || 'Turno presencial'} · {displayPerson(item.odontologo)}</p></div><div className="text-right"><p className="text-sm font-semibold text-slate-800">{prettyDate(item.fecha)}</p><p className="text-xs text-slate-500">{item.hora?.slice(0, 5)} · {item.estado || 'Programado'}</p></div></div>)}{!upcoming.length && <Empty>La agenda no tiene próximas atenciones cargadas.</Empty>}</div>
       </Panel>
       <div className="space-y-5">
@@ -216,7 +218,7 @@ export function CentroInteligentePage({ token: propToken }: { token?: string } =
 
     {!loading && tab === 'privacidad' && <div className="grid gap-5 lg:grid-cols-2"><Panel><div className="flex items-center gap-2"><LockKeyhole className="text-blue-700"/><h2 className="text-lg font-bold">Privacidad y consentimiento</h2></div><p className="mt-3 text-sm leading-6 text-slate-600">La agenda presenta datos de turnos y teletriaje habilitados para tu sesión. El consentimiento de una reserva de teleconsulta se consulta en el módulo de agenda antes de iniciar la atención.</p><button type="button" onClick={() => setPrivacyExpanded((value) => !value)} aria-expanded={privacyExpanded} className="mt-4 inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold hover:bg-slate-50"><Eye size={16}/>{privacyExpanded ? 'Ocultar detalle' : 'Ver detalle de datos'}</button>{privacyExpanded && <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm leading-6 text-slate-700"><p><b>Agenda:</b> fecha, horario, estado y profesional asociado.</p><p><b>Recorrido:</b> eventos de teletriaje y turnos del paciente seleccionado.</p><p><b>Controles locales:</b> tamaño de texto y contraste solo cambian esta vista.</p><p><b>Coordinación operativa:</b> las marcas de seguimiento y preferencias de espera asisten la gestión diaria sin alterar la historia clínica oficial.</p></div>}</Panel><Panel><div className="flex items-center gap-2"><ShieldCheck className="text-emerald-700"/><h2 className="text-lg font-bold">Uso responsable</h2></div><ul className="mt-4 space-y-3 text-sm leading-6 text-slate-600"><li>• La prioridad sugerida no constituye diagnóstico.</li><li>• Las señales de alarma se derivan a revisión del equipo.</li><li>• No se generan recomendaciones terapéuticas automáticas.</li><li>• La disponibilidad se consulta al sistema; esta pantalla no asigna turnos por sí sola.</li></ul><div className="mt-5 rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-950"><CheckCircle2 className="mr-2 inline" size={17}/>Separación clara entre asistencia operativa y decisión clínica.</div></Panel></div>}
 
-    <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4 text-xs text-slate-500"><span>Datos sincronizados desde los módulos existentes de pacientes, turnos y teletriaje.</span><a href="/teletriaje" className="inline-flex items-center gap-1 font-semibold text-blue-700">Abrir teletriaje <ArrowRight size={13}/></a></footer>
+    <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4 text-xs text-slate-500"><span>Datos sincronizados desde los módulos existentes de pacientes, turnos y teletriaje.</span><Link to="/teletriaje" className="inline-flex items-center gap-1 font-semibold text-blue-700">Abrir teletriaje <ArrowRight size={13}/></Link></footer>
   </main>
 }
 

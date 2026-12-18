@@ -37,6 +37,8 @@ export type Odontologo = {
   usuarioId?: number | null
   activo?: boolean
   especialidad?: Especialidad | null
+  disponibilidades?: unknown[]
+  especialidadesAdicionales?: unknown[]
 }
 
 type TurnoAgenda = {
@@ -89,7 +91,7 @@ const SUGGESTED_SPECIALTIES = [
 export const OdontologosPage: React.FC = () => {
   const { session } = useAuth()
   const token = session?.token || ''
-  const canManage = !session?.role || session.role === 'ADMINISTRADOR'
+  const canManage = session?.role === 'ADMINISTRADOR'
 
   const [dentists, setDentists] = useState<Odontologo[]>([])
   const [especialidades, setEspecialidades] = useState<Especialidad[]>([])
@@ -236,6 +238,10 @@ export const OdontologosPage: React.FC = () => {
   async function handleSaveDentist(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!form) return
+    if (editingId === null && form.especialidadId === 'NUEVA' && form.nuevaEspecialidadNombre.trim().length === 0) {
+      setError('Ingresá el nombre de la nueva especialidad.')
+      return
+    }
     setSaving(true)
     setError('')
     setNotice('')
@@ -298,10 +304,20 @@ export const OdontologosPage: React.FC = () => {
           setNotice(`Profesional Dr./Dra. ${body.nombre} ${body.apellido} registrado correctamente.`)
         }
       } else {
+        const existingDentist = dentists.find(item => item.id === editingId)
         const updated = await apiRequest<Odontologo>(`/odontologos/${editingId}`, {
           method: 'PUT',
           token,
-          body,
+          body: {
+            ...body,
+            consultorio: form.consultorio.trim() || existingDentist?.consultorio || null,
+            ...(existingDentist?.disponibilidades !== undefined
+              ? { disponibilidades: existingDentist.disponibilidades }
+              : {}),
+            ...(existingDentist?.especialidadesAdicionales !== undefined
+              ? { especialidadesAdicionales: existingDentist.especialidadesAdicionales }
+              : {}),
+          },
         })
         if (updated && typeof updated === 'object' && 'id' in updated) {
           setDentists(current => current.map(item => (item.id === editingId ? updated : item)))
@@ -331,8 +347,15 @@ export const OdontologosPage: React.FC = () => {
           matricula: dentist.matricula,
           email: dentist.email || null,
           telefono: dentist.telefono || null,
+          consultorio: dentist.consultorio ?? null,
           activo: !currentActive,
           especialidad: dentist.especialidad?.id ? { id: dentist.especialidad.id } : null,
+          ...(dentist.disponibilidades !== undefined
+            ? { disponibilidades: dentist.disponibilidades }
+            : {}),
+          ...(dentist.especialidadesAdicionales !== undefined
+            ? { especialidadesAdicionales: dentist.especialidadesAdicionales }
+            : {}),
         },
       })
       setDentists(current => current.map(item => (item.id === dentist.id ? updated : item)))
@@ -964,12 +987,14 @@ export const OdontologosPage: React.FC = () => {
                         <CalendarDays className="w-3.5 h-3.5 text-blue-600" />
                         {assignedTurnos} turno(s) activo(s)
                       </span>
-                      <Link
-                        to="/turnos"
-                        className="text-xs font-semibold text-indigo-600 hover:underline"
-                      >
-                        Ver agenda →
-                      </Link>
+                      {(session?.role === 'ODONTOLOGO' || session?.role === 'RECEPCIONISTA') && (
+                        <Link
+                          to="/turnos"
+                          className="text-xs font-semibold text-indigo-600 hover:underline"
+                        >
+                          Ver agenda →
+                        </Link>
+                      )}
                     </div>
                   </div>
                 </div>
